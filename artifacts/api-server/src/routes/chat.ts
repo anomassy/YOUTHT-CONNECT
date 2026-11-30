@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { asc, eq, desc, ne } from "drizzle-orm";
-import { db, chatMessagesTable, questionsTable, usersTable } from "@workspace/db";
+import { db, mysqlPool, chatMessagesTable, questionsTable, usersTable } from "@workspace/db";
 import { requireAuth, type AuthedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
@@ -16,6 +16,28 @@ function directRoom(userIdA: number, userIdB: number): string {
 
 function isRoom(value: unknown): value is Room {
   return typeof value === "string" && (ROOMS as readonly string[]).includes(value);
+}
+
+async function insertChatMessage(values: typeof chatMessagesTable.$inferInsert) {
+  if (!mysqlPool) {
+    const [row] = await db.insert(chatMessagesTable).values(values).returning();
+    return row;
+  }
+
+  const [result] = await mysqlPool.execute(
+    `INSERT INTO chat_messages (room, user_id, display_name, content)
+     VALUES (?, ?, ?, ?)`,
+    [values.room, values.userId, values.displayName, values.content],
+  );
+  const [row] = await db
+    .select()
+    .from(chatMessagesTable)
+    .where(eq(chatMessagesTable.id, result.insertId))
+    .limit(1);
+  if (!row) {
+    throw new Error("Inserted chat message could not be loaded.");
+  }
+  return row;
 }
 
 router.get("/chat/conversations", requireAuth, async (req: AuthedRequest, res) => {
@@ -83,15 +105,12 @@ router.post("/chat/dm/:userId", requireAuth, async (req: AuthedRequest, res) => 
     return res.status(400).json({ detail: "Display name is required." });
   }
 
-  const [row] = await db
-    .insert(chatMessagesTable)
-    .values({
-      room: directRoom(req.userId!, otherUserId),
-      userId: req.userId!,
-      displayName,
-      content: content.trim(),
-    })
-    .returning();
+  const row = await insertChatMessage({
+    room: directRoom(req.userId!, otherUserId),
+    userId: req.userId!,
+    displayName,
+    content: content.trim(),
+  });
 
   return res.status(201).json({
     message: {
@@ -129,15 +148,12 @@ router.post("/chat/:room", requireAuth, async (req: AuthedRequest, res) => {
   if (!displayName || typeof displayName !== "string") {
     return res.status(400).json({ error: "Display name is required." });
   }
-  const [row] = await db
-    .insert(chatMessagesTable)
-    .values({
-      room: req.params.room,
-      userId: req.userId!,
-      displayName,
-      content: content.trim(),
-    })
-    .returning();
+  const row = await insertChatMessage({
+    room: req.params.room,
+    userId: req.userId!,
+    displayName,
+    content: content.trim(),
+  });
   return res.status(201).json({ message: row });
 });
 

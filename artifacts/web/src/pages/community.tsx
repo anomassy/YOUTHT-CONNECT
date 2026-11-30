@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, type CSSProperties } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppContext } from '@/context/AppContext';
 import { 
@@ -12,7 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, CheckSquare, Copy, Flag, Forward, Heart, Info, LockKeyhole, MessageCircle, MessageSquareQuote, Pin, Reply, Search, Send, Star, Trash2, User as UserIcon, UserCircle, Users } from 'lucide-react';
+import { ArrowLeft, CheckSquare, Copy, Flag, Forward, Heart, ImagePlus, Info, LockKeyhole, MessageCircle, MessageSquareQuote, Palette, Pin, Reply, Search, Send, Star, Trash2, User as UserIcon, UserCircle, Users } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -26,10 +26,77 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
+type ChatBackground = {
+  type: 'preset' | 'color' | 'image';
+  value: string;
+};
+
+const CHAT_BACKGROUND_STORAGE_KEY = 'yc_chat_background';
+const MAX_BACKGROUND_IMAGE_SIZE = 8 * 1024 * 1024;
+const MAX_STORED_BACKGROUND_LENGTH = 2_000_000;
+
+const CHAT_BACKGROUND_PRESETS = [
+  { id: 'sand', label: 'Sand', background: 'linear-gradient(135deg, #f8f3eb, #e8dfd3)' },
+  { id: 'ocean', label: 'Ocean', background: 'linear-gradient(135deg, #dbeafe, #cffafe)' },
+  { id: 'forest', label: 'Forest', background: 'linear-gradient(135deg, #dcfce7, #d1fae5)' },
+  { id: 'sunset', label: 'Sunset', background: 'linear-gradient(135deg, #ffedd5, #fce7f3)' },
+  { id: 'lavender', label: 'Lavender', background: 'linear-gradient(135deg, #ede9fe, #fae8ff)' },
+  { id: 'midnight', label: 'Midnight', background: 'linear-gradient(135deg, #1e293b, #0f172a)' },
+] as const;
+
+const DEFAULT_CHAT_BACKGROUND: ChatBackground = { type: 'preset', value: 'sand' };
+
+function readChatBackground(): ChatBackground {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CHAT_BACKGROUND_STORAGE_KEY) || 'null');
+    if (typeof saved !== 'object' || saved === null || !('type' in saved) || !('value' in saved)) {
+      return DEFAULT_CHAT_BACKGROUND;
+    }
+
+    const background = saved as ChatBackground;
+    if (background.type === 'preset' && CHAT_BACKGROUND_PRESETS.some(({ id }) => id === background.value)) {
+      return background;
+    }
+    if (background.type === 'color' && /^#[\da-f]{6}$/i.test(background.value)) {
+      return background;
+    }
+    if (
+      background.type === 'image' &&
+      background.value.length <= MAX_STORED_BACKGROUND_LENGTH &&
+      /^data:image\/(?:jpeg|png|webp);base64,/i.test(background.value)
+    ) {
+      return background;
+    }
+  } catch (error) {
+    console.warn('Could not read the saved chat background.', error);
+  }
+  return DEFAULT_CHAT_BACKGROUND;
+}
+
+function getChatBackgroundStyle(background: ChatBackground): CSSProperties {
+  if (background.type === 'color') {
+    return { backgroundColor: background.value };
+  }
+  if (background.type === 'image') {
+    return {
+      backgroundColor: '#1e293b',
+      backgroundImage: `linear-gradient(rgba(15, 23, 42, 0.2), rgba(15, 23, 42, 0.2)), url("${background.value}")`,
+      backgroundPosition: 'center',
+      backgroundSize: 'cover',
+    };
+  }
+  return {
+    background: CHAT_BACKGROUND_PRESETS.find(({ id }) => id === background.value)?.background
+      ?? CHAT_BACKGROUND_PRESETS[0].background,
+  };
+}
 
 export default function Community() {
   const { user, token, getToken } = useAuth();
   const { anonAlias } = useAppContext();
+  const [chatBackground, setChatBackground] = useState<ChatBackground>(readChatBackground);
   const [activeTab, setActiveTab] = useState('friends');
   const [directUserId, setDirectUserId] = useState<number | null>(null);
   const [directSearch, setDirectSearch] = useState('');
@@ -113,7 +180,7 @@ export default function Community() {
 
         <div className="relative mt-3 min-h-0 flex-1">
           <TabsContent value="friends" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <ChatRoom room="friends" title="Friends chat" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} users={users} />
+            <ChatRoom room="friends" title="Friends chat" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} users={users} background={chatBackground} onBackgroundChange={setChatBackground} />
           </TabsContent>
           <TabsContent value="direct" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
             <div className="grid min-h-0 flex-1 grid-rows-1 overflow-hidden border-y bg-card md:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] md:rounded-2xl md:border">
@@ -191,6 +258,8 @@ export default function Community() {
                     displayName={user?.firstName || 'Friend'}
                     userId={user?.id || 0}
                     users={users}
+                    background={chatBackground}
+                    onBackgroundChange={setChatBackground}
                     onBack={() => setDirectUserId(null)}
                   />
                 ) : (
@@ -206,7 +275,7 @@ export default function Community() {
             </div>
           </TabsContent>
           <TabsContent value="anonymous" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <ChatRoom room="anonymous" title="Anonymous chat" displayName={anonAlias} userId={user?.id || 0} users={users} />
+            <ChatRoom room="anonymous" title="Anonymous chat" displayName={anonAlias} userId={user?.id || 0} users={users} background={chatBackground} onBackgroundChange={setChatBackground} />
           </TabsContent>
           <TabsContent value="pastor" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
             <AskPastor />
@@ -250,6 +319,8 @@ function ChatRoom({
   displayName,
   userId,
   users,
+  background,
+  onBackgroundChange,
   onBack,
 }: {
   room: 'friends' | 'anonymous' | 'direct';
@@ -258,6 +329,8 @@ function ChatRoom({
   displayName: string;
   userId: number;
   users: ChatUser[];
+  background: ChatBackground;
+  onBackgroundChange: (background: ChatBackground) => void;
   onBack?: () => void;
 }) {
   const { token, getToken } = useAuth();
@@ -276,7 +349,73 @@ function ChatRoom({
   const [isSending, setIsSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
+  const backgroundInputRef = useRef<HTMLInputElement>(null);
   const conversationPath = room === 'direct' ? `/api/chat/dm/${otherUserId}` : `/api/chat/${room}`;
+
+  const saveBackground = (nextBackground: ChatBackground) => {
+    try {
+      localStorage.setItem(CHAT_BACKGROUND_STORAGE_KEY, JSON.stringify(nextBackground));
+    } catch (error) {
+      console.error('Could not save the chat background.', error);
+      toast({
+        title: 'Could not save this background',
+        description: 'Your browser storage may be full. Try a smaller image or another background.',
+        variant: 'destructive',
+      });
+    }
+    onBackgroundChange(nextBackground);
+  };
+
+  const handleBackgroundImage = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast({
+        title: 'Unsupported image',
+        description: 'Choose a JPEG, PNG, or WebP image.',
+        variant: 'destructive',
+      });
+      input.value = '';
+      return;
+    }
+    if (file.size > MAX_BACKGROUND_IMAGE_SIZE) {
+      toast({
+        title: 'Image is too large',
+        description: 'Choose an image smaller than 8 MB.',
+        variant: 'destructive',
+      });
+      input.value = '';
+      return;
+    }
+
+    let bitmap: ImageBitmap | null = null;
+    try {
+      bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const context = canvas.getContext('2d');
+      if (!context) throw new Error('Your browser could not process this image.');
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL('image/jpeg', 0.78);
+      if (image.length > MAX_STORED_BACKGROUND_LENGTH) {
+        throw new Error('This image could not be compressed enough. Choose a simpler image.');
+      }
+      saveBackground({ type: 'image', value: image });
+    } catch (error) {
+      toast({
+        title: 'Could not use this image',
+        description: error instanceof Error ? error.message : 'Choose another image and try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      bitmap?.close();
+      input.value = '';
+    }
+  };
 
   useEffect(() => {
     if (!token || (room === 'direct' && !otherUserId)) return;
@@ -336,7 +475,9 @@ function ChatRoom({
         ? 'The messaging service is not available.'
         : 'Could not send message.',
     }));
-    if (!response.ok) throw new Error(result.detail || 'Could not send message.');
+    if (!response.ok) {
+      throw new Error(result.detail || result.error || 'Could not send message.');
+    }
     const sentMessage = result.message as ChatMessage;
     if (room !== 'direct' || targetUserId === otherUserId) {
       setMessages((current) => current.some((item) => item.id === sentMessage.id)
@@ -532,14 +673,76 @@ function ChatRoom({
           <h2 className="truncate font-semibold">{title}</h2>
           <p className="text-xs text-muted-foreground">{room === 'direct' ? 'One-to-one conversation' : 'Community conversation'}</p>
         </div>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" aria-label="Customize chat background" title="Customize chat background">
+              <Palette className="size-4" aria-hidden="true" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-80 space-y-4">
+            <div>
+              <h3 className="text-sm font-semibold">Chat appearance</h3>
+              <p className="text-xs text-muted-foreground">Choose a theme or personalize your background.</p>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-medium">Themes</p>
+              <div role="radiogroup" aria-label="Chat background themes" className="grid grid-cols-3 gap-2">
+                {CHAT_BACKGROUND_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={background.type === 'preset' && background.value === preset.id}
+                    onClick={() => saveBackground({ type: 'preset', value: preset.id })}
+                    className={cn(
+                      'h-12 rounded-lg border p-1 text-[11px] font-medium shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                      background.type === 'preset' && background.value === preset.id && 'ring-2 ring-primary ring-offset-2',
+                    )}
+                    style={{ background: preset.background }}
+                  >
+                    <span className={preset.id === 'midnight' ? 'text-white' : 'text-slate-800'}>{preset.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="chat-background-color" className="text-sm font-medium">Custom solid color</label>
+              <input
+                id="chat-background-color"
+                type="color"
+                aria-label="Choose a custom chat background color"
+                value={background.type === 'color' ? background.value : '#efeae2'}
+                onChange={(event) => saveBackground({ type: 'color', value: event.target.value })}
+                className="h-9 w-12 cursor-pointer rounded border bg-background p-1"
+              />
+            </div>
+            <div className="space-y-2">
+              <input
+                ref={backgroundInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label="Choose a personal chat background image"
+                onChange={(event) => void handleBackgroundImage(event)}
+                className="sr-only"
+              />
+              <Button type="button" variant="outline" className="w-full" onClick={() => backgroundInputRef.current?.click()}>
+                <ImagePlus className="size-4" aria-hidden="true" />
+                Choose personal image
+              </Button>
+              {background.type === 'image' && (
+                <p className="text-center text-xs text-muted-foreground">Personal background selected</p>
+              )}
+              <p className="text-center text-[11px] text-muted-foreground">Images are resized and saved only in this browser.</p>
+            </div>
+          </PopoverContent>
+        </Popover>
         <span className="hidden items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground sm:inline-flex">
           <LockKeyhole className="size-3.5" aria-hidden="true" /> Signed-in member
         </span>
       </div>
       <div className={cn(
         'flex-1 space-y-4 overflow-y-auto p-4',
-        room === 'direct' ? 'bg-[#efeae2] dark:bg-slate-950' : 'bg-muted/15',
-      )} ref={scrollRef} aria-live="polite">
+      )} style={getChatBackgroundStyle(background)} ref={scrollRef} aria-live="polite">
         {isLoading && messages.length === 0 ? (
           <div className="flex justify-center p-4 text-muted-foreground"><div className="size-5 animate-spin rounded-full border-2 border-primary border-t-transparent" aria-label="Loading messages" /></div>
         ) : loadError && messages.length === 0 ? (
