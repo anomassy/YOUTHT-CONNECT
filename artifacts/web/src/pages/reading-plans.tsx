@@ -82,7 +82,9 @@ export default function ReadingPlans() {
         const response = await fetch(`/api/reading-plans/quarterly${query}`, {
           headers: { Authorization: `Bearer ${sessionToken}` },
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({
+          detail: 'Could not load the quarterly lessons.',
+        }));
         if (!response.ok) throw new Error(result.detail || 'Could not load the quarterly lessons.');
         if (active) {
           setQuarterly(result.quarterly as Quarterly);
@@ -122,9 +124,9 @@ export default function ReadingPlans() {
           queryClient.invalidateQueries({ queryKey: getGetReadingProgressQueryKey() });
           toast({ description: 'Reading day marked complete.' });
         },
-        onError: () => toast({
+        onError: (error) => toast({
           title: 'Could not save your progress',
-          description: 'Please try again.',
+          description: error instanceof Error ? error.message : 'Please try again.',
           variant: 'destructive',
         }),
       },

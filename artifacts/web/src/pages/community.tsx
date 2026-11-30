@@ -47,7 +47,11 @@ export default function Community() {
         const response = await fetch('/api/chat/conversations', {
           headers: { Authorization: `Bearer ${freshToken}` },
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({
+          detail: response.status === 404
+            ? 'The messaging service is not available.'
+            : 'Could not load members for direct messages.',
+        }));
         if (!response.ok) {
           throw new Error(result.detail || 'Could not load members for direct messages.');
         }
@@ -284,7 +288,11 @@ function ChatRoom({
         const response = await fetch(conversationPath, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        const result = await response.json();
+        const result = await response.json().catch(() => ({
+          detail: response.status === 404
+            ? 'The messaging service is not available.'
+            : 'Could not load messages.',
+        }));
         if (!response.ok) throw new Error(result.detail || 'Could not load messages.');
         if (active) {
           setMessages(result.messages as ChatMessage[]);
@@ -323,7 +331,11 @@ function ChatRoom({
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify({ content, displayName, replyToId }),
     });
-    const result = await response.json();
+    const result = await response.json().catch(() => ({
+      detail: response.status === 404
+        ? 'The messaging service is not available.'
+        : 'Could not send message.',
+    }));
     if (!response.ok) throw new Error(result.detail || 'Could not send message.');
     const sentMessage = result.message as ChatMessage;
     if (room !== 'direct' || targetUserId === otherUserId) {
@@ -350,7 +362,11 @@ function ChatRoom({
       },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const result = response.status === 204 ? null : await response.json();
+    const result = response.status === 204
+      ? null
+      : await response.json().catch(() => ({
+          detail: 'Could not update this message.',
+        }));
     if (!response.ok) throw new Error(result?.detail || 'Could not update this message.');
     return result;
   };
@@ -414,7 +430,9 @@ function ChatRoom({
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ reason: reason.trim() }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({
+        detail: 'Could not report this message.',
+      }));
       if (!response.ok) throw new Error(result.detail || 'Could not send this report.');
       toast({ description: 'Your report was sent to the moderators for review.' });
     } catch (error) {
@@ -442,7 +460,9 @@ function ChatRoom({
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!response.ok) {
-          const result = await response.json();
+          const result = await response.json().catch(() => ({
+            detail: 'Could not delete this message.',
+          }));
           throw new Error(result.detail || 'Could not delete a selected message.');
         }
       }
