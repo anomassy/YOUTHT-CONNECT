@@ -14,6 +14,9 @@ import {
   ShieldCheck,
   LockKeyhole,
   UserRound,
+  Volume2,
+  Gauge,
+  ListMusic,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -32,11 +35,15 @@ import {
   type NavigationLayout,
   type MusicLayout,
   type ThemePreference,
+  type PlaybackSpeed,
 } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Slider } from "@/components/ui/slider";
+import { useAppContext } from "@/context/AppContext";
+import { useToast } from "@/hooks/use-toast";
 
-function ChoiceGroup<T extends string>({
+function ChoiceGroup<T extends string | number>({
   label,
   value,
   options,
@@ -113,7 +120,7 @@ function SettingToggle({
       role="switch"
       aria-checked={enabled}
       onClick={() => onChange(!enabled)}
-      className="flex w-full items-center justify-between gap-4 rounded-lg border p-4 text-left hover:bg-muted/50"
+      className="flex w-full items-center justify-between gap-4 rounded-lg border p-3 text-left hover:bg-muted/50"
     >
       <span>
         <span className="block font-medium">{label}</span>
@@ -140,6 +147,8 @@ function SettingToggle({
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
+  const { clearMusicPreferences } = useAppContext();
+  const { toast } = useToast();
   const {
     theme,
     navigationLayout,
@@ -149,6 +158,8 @@ export default function SettingsPage() {
     highContrast,
     reduceMotion,
     autoplayNext,
+    playbackVolume,
+    playbackSpeed,
     updateSettings,
     resetSettings,
   } = useSettings();
@@ -157,8 +168,14 @@ export default function SettingsPage() {
     if (window.confirm("Sign out of Youth Connect on this device?")) logout();
   };
 
+  const clearListeningPreferences = () => {
+    if (!window.confirm("Clear your liked, saved, and queued songs on this device?")) return;
+    clearMusicPreferences();
+    toast({ description: "Your listening preferences have been cleared." });
+  };
+
   return (
-    <div className="settings-page mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+    <div className="settings-page mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4 md:px-6 md:py-6">
       <header>
         <p className="text-sm font-medium text-primary">Personalize</p>
         <h1 className="mt-1 text-3xl font-serif">Settings</h1>
@@ -168,7 +185,7 @@ export default function SettingsPage() {
         </p>
       </header>
 
-      <Tabs defaultValue="appearance" className="space-y-4">
+      <Tabs defaultValue="appearance" className="space-y-3">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
           <TabsTrigger value="appearance" className="gap-2 py-2">
             <Sun className="size-4" /> Appearance
@@ -189,7 +206,7 @@ export default function SettingsPage() {
 
         <TabsContent value="appearance">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <Sun className="size-5 text-primary" /> Appearance
               </CardTitle>
@@ -197,7 +214,7 @@ export default function SettingsPage() {
                 Choose your color theme, accent, and reading size.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-4 p-4 pt-2 sm:p-5 sm:pt-2">
               <ChoiceGroup
                 label="Color theme"
                 value={theme}
@@ -253,7 +270,7 @@ export default function SettingsPage() {
                 ]}
                 onChange={(value) => updateSettings({ fontScale: value })}
               />
-              <div className="flex justify-end border-t pt-5">
+              <div className="flex justify-end border-t pt-4">
                 <Button type="button" variant="outline" onClick={resetSettings}>
                   <RotateCcw aria-hidden="true" />
                   Reset all preferences
@@ -265,7 +282,7 @@ export default function SettingsPage() {
 
         <TabsContent value="layout">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <LayoutDashboard className="size-5 text-primary" /> Layout
               </CardTitle>
@@ -273,7 +290,7 @@ export default function SettingsPage() {
                 Adjust desktop navigation and the music player arrangement.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
+            <CardContent className="space-y-4 p-4 pt-2 sm:p-5 sm:pt-2">
               <ChoiceGroup
                 label="Desktop navigation"
                 value={navigationLayout}
@@ -316,7 +333,7 @@ export default function SettingsPage() {
 
         <TabsContent value="accessibility">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <Accessibility className="size-5 text-primary" /> Accessibility
               </CardTitle>
@@ -324,7 +341,7 @@ export default function SettingsPage() {
                 Adjust contrast and motion to suit your needs.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
               <SettingToggle
                 label="High contrast"
                 description="Strengthen borders and focus outlines throughout the app."
@@ -347,7 +364,7 @@ export default function SettingsPage() {
 
         <TabsContent value="system">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <Music2 className="size-5 text-primary" /> Playback
               </CardTitle>
@@ -355,7 +372,7 @@ export default function SettingsPage() {
                 Control how playback behaves on this device.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4 p-4 pt-2 sm:p-5 sm:pt-2">
               <SettingToggle
                 label="Play the next song automatically"
                 description="Continue through your queue when a song ends."
@@ -364,13 +381,54 @@ export default function SettingsPage() {
                   updateSettings({ autoplayNext: enabled })
                 }
               />
+              <div className="rounded-lg border p-3">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="size-4 text-primary" aria-hidden="true" />
+                    <div>
+                      <p className="text-sm font-medium">Default volume</p>
+                      <p className="text-xs text-muted-foreground">Applies to music played on this device.</p>
+                    </div>
+                  </div>
+                  <span className="text-sm tabular-nums text-muted-foreground">{playbackVolume}%</span>
+                </div>
+                <Slider
+                  aria-label="Default music volume"
+                  value={[playbackVolume]}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onValueChange={(value) => updateSettings({ playbackVolume: value[0] })}
+                />
+              </div>
+              <div className="rounded-lg border p-3">
+                <div className="mb-3 flex items-center gap-2">
+                  <Gauge className="size-4 text-primary" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-medium">Playback speed</p>
+                    <p className="text-xs text-muted-foreground">Choose a comfortable listening pace.</p>
+                  </div>
+                </div>
+                <ChoiceGroup
+                  label="Playback speed"
+                  value={playbackSpeed}
+                  options={[
+                    { value: 0.75 as PlaybackSpeed, label: "0.75×" },
+                    { value: 1 as PlaybackSpeed, label: "Normal" },
+                    { value: 1.25 as PlaybackSpeed, label: "1.25×" },
+                    { value: 1.5 as PlaybackSpeed, label: "1.5×" },
+                    { value: 2 as PlaybackSpeed, label: "2×" },
+                  ]}
+                  onChange={(value) => updateSettings({ playbackSpeed: value })}
+                />
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="privacy">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <ShieldCheck className="size-5 text-primary" /> Privacy &
                 security
@@ -379,7 +437,7 @@ export default function SettingsPage() {
                 Manage your account session and profile.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-3 p-4 pt-2 sm:p-5 sm:pt-2">
               <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex items-start gap-3">
                   <LockKeyhole className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
@@ -395,6 +453,20 @@ export default function SettingsPage() {
                 </div>
                 <Button type="button" variant="outline" onClick={signOut}>
                   Sign out
+                </Button>
+              </div>
+              <div className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <ListMusic className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                  <div>
+                    <p className="font-medium">Listening preferences</p>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      Clear liked songs, saved songs, your queue, and shuffle/repeat preferences from this device.
+                    </p>
+                  </div>
+                </div>
+                <Button type="button" variant="outline" onClick={clearListeningPreferences}>
+                  Clear music data
                 </Button>
               </div>
               <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">

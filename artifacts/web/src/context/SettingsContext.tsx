@@ -15,6 +15,7 @@ export type AccentColor =
   | 'gold';
 export type MusicLayout = 'split' | 'player-first';
 export type ContrastPreference = 'standard' | 'high';
+export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5 | 2;
 
 interface AppearanceSettings {
   theme: ThemePreference;
@@ -25,6 +26,8 @@ interface AppearanceSettings {
   highContrast: boolean;
   reduceMotion: boolean;
   autoplayNext: boolean;
+  playbackVolume: number;
+  playbackSpeed: PlaybackSpeed;
 }
 
 interface SettingsContextValue extends AppearanceSettings {
@@ -43,6 +46,8 @@ const DEFAULT_SETTINGS: AppearanceSettings = {
   highContrast: false,
   reduceMotion: false,
   autoplayNext: true,
+  playbackVolume: 75,
+  playbackSpeed: 1,
 };
 
 const ACCENT_COLORS: Record<AccentColor, { light: string; dark: string }> = {
@@ -73,6 +78,15 @@ function readSettings(): AppearanceSettings {
       highContrast: parsed.highContrast === true,
       reduceMotion: parsed.reduceMotion === true,
       autoplayNext: parsed.autoplayNext !== false,
+      playbackVolume: typeof parsed.playbackVolume === 'number'
+        ? Math.min(100, Math.max(0, parsed.playbackVolume))
+        : DEFAULT_SETTINGS.playbackVolume,
+      playbackSpeed: parsed.playbackSpeed === 0.75
+        || parsed.playbackSpeed === 1.25
+        || parsed.playbackSpeed === 1.5
+        || parsed.playbackSpeed === 2
+        ? parsed.playbackSpeed
+        : 1,
     };
   } catch (error) {
     console.warn('Could not read saved appearance settings; using defaults.', error);

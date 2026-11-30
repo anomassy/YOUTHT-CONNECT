@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { formatTime } from '@/lib/format';
 import {
-  Play, Pause, SkipBack, SkipForward, Music, Shuffle, Repeat, Repeat1,
+  Play, Pause, SkipBack, SkipForward, Music, Music2, Shuffle, Repeat, Repeat1,
   ThumbsUp, ThumbsDown, MoreVertical, ListMusic, Bookmark, Download,
-  Share2, ListPlus, PlayCircle, X, Heart, Search, Headphones,
+  Share2, ListPlus, PlayCircle, X, Heart, Search, Headphones, Sparkles,
 } from 'lucide-react';
 import { Slider } from '@/components/ui/slider';
 import { Button } from '@/components/ui/button';
@@ -72,6 +72,33 @@ function TrackActions({ track }: { track: GospelTrack }) {
   );
 }
 
+const artworkStyles = [
+  'from-amber-500/80 via-orange-600 to-rose-900',
+  'from-cyan-500/80 via-blue-700 to-indigo-950',
+  'from-emerald-500/80 via-teal-700 to-slate-950',
+  'from-fuchsia-500/80 via-violet-700 to-indigo-950',
+  'from-rose-500/80 via-red-700 to-amber-950',
+];
+
+function TrackArtwork({ track, className }: { track: GospelTrack | null; className?: string }) {
+  const key = track?.id ?? 'worship';
+  const styleIndex = [...key].reduce((sum, character) => sum + character.charCodeAt(0), 0) % artworkStyles.length;
+  return (
+    <div
+      aria-hidden="true"
+      className={cn(
+        'relative flex shrink-0 items-center justify-center overflow-hidden bg-gradient-to-br text-white shadow-inner',
+        artworkStyles[styleIndex],
+        className,
+      )}
+    >
+      <div className="absolute -right-8 -top-8 size-36 rounded-full border-[18px] border-white/10" />
+      <div className="absolute -bottom-12 -left-8 size-40 rounded-full border border-white/20" />
+      <Music2 className="relative size-12 drop-shadow sm:size-16" />
+    </div>
+  );
+}
+
 export default function MusicPage() {
   const [libraryView, setLibraryView] = useState<'all' | 'liked' | 'saved'>('all');
   const [search, setSearch] = useState('');
@@ -109,29 +136,60 @@ export default function MusicPage() {
       || track.artist.toLocaleLowerCase().includes(query);
   });
 
+  const startListening = (shuffle = false) => {
+    if (visibleTracks.length === 0) return;
+    if (shuffle && !isShuffle) toggleShuffle();
+    const track = shuffle
+      ? visibleTracks[Math.floor(Math.random() * visibleTracks.length)]
+      : visibleTracks[0];
+    setCurrentTrack(track);
+  };
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 md:px-8 md:py-10">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-sm font-semibold text-primary">Songs for every moment</p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Worship</h1>
-          <p className="mt-2 text-muted-foreground">Listen, save your favorites, and keep the music close.</p>
-        </div>
-        <div className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-sm text-muted-foreground">
-          <Headphones className="size-4 text-primary" aria-hidden="true" />
-          {tracks.length} {tracks.length === 1 ? 'song' : 'songs'}
+    <div className="mx-auto max-w-7xl space-y-5 px-3 py-4 sm:px-4 md:px-6 md:py-6">
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary to-indigo-950 px-5 py-5 text-primary-foreground shadow-sm sm:px-7 sm:py-6">
+        <div className="absolute -right-10 -top-24 size-72 rounded-full border-[36px] border-white/[0.06]" />
+        <div className="absolute -bottom-32 right-28 size-64 rounded-full border border-white/[0.08]" />
+        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-2xl">
+            <p className="flex items-center gap-2 text-sm font-semibold text-primary-foreground/75">
+              <Sparkles className="size-4" aria-hidden="true" /> Songs for every moment
+            </p>
+            <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">Worship, your way</h1>
+            <p className="mt-2 text-sm text-primary-foreground/75 sm:text-base">
+              Find a moment of calm, sing along, and keep the songs you love close.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" disabled={!visibleTracks.length} onClick={() => startListening()}>
+                <Play className="size-4 fill-current" aria-hidden="true" /> Play all
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!visibleTracks.length}
+                onClick={() => startListening(true)}
+                className="border-primary-foreground/30 bg-primary-foreground/10 text-primary-foreground hover:bg-primary-foreground/20 hover:text-primary-foreground"
+              >
+                <Shuffle className="size-4" aria-hidden="true" /> Shuffle play
+              </Button>
+            </div>
+          </div>
+          <div className="flex w-fit items-center gap-2 rounded-full border border-primary-foreground/20 bg-primary-foreground/10 px-3 py-2 text-sm backdrop-blur">
+            <Headphones className="size-4" aria-hidden="true" />
+            {tracks.length} {tracks.length === 1 ? 'song' : 'songs'}
+          </div>
         </div>
       </header>
 
       {playbackError && (
-        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive">
           {playbackError}
         </p>
       )}
 
-      <div className={cn('grid gap-8', musicLayout === 'split' && 'md:grid-cols-2')}>
-        <section aria-label="Music player" className="flex flex-col items-center rounded-3xl border bg-card p-5 shadow-sm sm:p-7">
-          <div className="mb-4 flex w-full items-center justify-between">
+      <div className={cn('grid items-start gap-5', musicLayout === 'split' && 'lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]')}>
+        <section aria-label="Music player" className="flex flex-col rounded-3xl border bg-card p-4 shadow-sm sm:p-5">
+          <div className="mb-3 flex items-center justify-between">
             <Button
               type="button"
               size="icon"
@@ -146,67 +204,53 @@ export default function MusicPage() {
             <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Now playing</span>
             {currentTrack ? <TrackActions track={currentTrack} /> : <span className="size-9" />}
           </div>
-          <div className="relative mb-7 flex aspect-square w-full max-w-[320px] items-center justify-center overflow-hidden rounded-3xl bg-gradient-to-br from-primary via-primary/90 to-secondary shadow-lg">
-            <div className="absolute -right-10 -top-10 size-48 rounded-full border-[24px] border-primary-foreground/10" />
-            <div className="absolute -bottom-16 -left-12 size-56 rounded-full border border-secondary/50" />
-            <div className={cn('absolute inset-0 bg-black/10 transition-opacity duration-700', isPlaying ? 'opacity-0' : 'opacity-40')} />
-            <Music className="relative size-24 text-primary-foreground/85" aria-hidden="true" />
-            {isPlaying && <span className="absolute bottom-4 left-4 rounded-full bg-background/20 px-3 py-1 text-xs font-medium text-primary-foreground backdrop-blur">Now playing</span>}
-          </div>
-          
-          <div className="w-full text-center mb-6">
-            <h2 className="text-2xl font-bold truncate px-4">
-              {currentTrack?.title || 'Select a song'}
-            </h2>
-            <p className="text-muted-foreground text-sm mt-1 truncate">
-              {currentTrack?.artist || '...'}
-            </p>
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center lg:flex-col xl:flex-row">
+            <TrackArtwork track={currentTrack} className="aspect-square w-full max-w-[20rem] self-center rounded-2xl sm:max-w-52 lg:max-w-[20rem] xl:max-w-52" />
+            <div className="min-w-0 flex-1 text-center sm:text-left lg:text-center xl:text-left">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">On this moment</p>
+              <h2 className="mt-1 truncate text-xl font-bold sm:text-2xl">
+                {currentTrack?.title || 'Choose a song to begin'}
+              </h2>
+              <p className="mt-1 truncate text-sm text-muted-foreground">
+                {currentTrack?.artist || 'Your worship library is ready when you are'}
+              </p>
+            </div>
           </div>
 
-          <div className="w-full space-y-3 mb-8">
+          <div className="mt-4 w-full space-y-1">
             <Slider
+              aria-label="Seek through current song"
               value={[currentTime]}
               max={currentTrack?.duration || 100}
               step={1}
               onValueChange={(val) => seekTo(val[0])}
               disabled={!currentTrack}
-              className="py-2"
             />
-            <div className="flex justify-between text-xs text-muted-foreground font-medium">
+            <div className="flex justify-between text-[11px] font-medium tabular-nums text-muted-foreground">
               <span>{formatTime(currentTime)}</span>
               <span>{currentTrack ? formatTime(currentTrack.duration) : '--:--'}</span>
             </div>
           </div>
 
-          <div className="flex items-center justify-center gap-6 w-full">
-            <button 
-              onClick={playPrev}
-              disabled={!currentTrack}
-              className="w-12 h-12 flex items-center justify-center rounded-full hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <SkipBack className="w-6 h-6" />
-            </button>
-            
-            <button 
+          <div className="mt-2 flex items-center justify-center gap-3">
+            <Button type="button" size="icon" variant="ghost" aria-label="Previous song" disabled={!currentTrack} onClick={playPrev}>
+              <SkipBack className="size-5" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              aria-label={isPlaying ? 'Pause song' : 'Play song'}
+              disabled={!currentTrack && tracks.length === 0}
               onClick={togglePlayPause}
-              className="w-16 h-16 flex items-center justify-center rounded-full bg-primary text-primary-foreground hover:bg-primary/90 transition-transform active:scale-95 shadow-md"
+              className="size-12 rounded-full shadow-sm"
             >
-              {isPlaying ? (
-                <Pause className="w-8 h-8 fill-current" />
-              ) : (
-                <Play className="w-8 h-8 fill-current ml-1" />
-              )}
-            </button>
-            
-            <button 
-              onClick={playNext}
-              disabled={!currentTrack}
-              className="w-12 h-12 flex items-center justify-center rounded-full hover:bg-muted transition-colors disabled:opacity-50"
-            >
-              <SkipForward className="w-6 h-6" />
-            </button>
+              {isPlaying ? <Pause className="size-5 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
+            </Button>
+            <Button type="button" size="icon" variant="ghost" aria-label="Next song" disabled={!currentTrack} onClick={playNext}>
+              <SkipForward className="size-5" />
+            </Button>
           </div>
-          <div className="mt-5 flex w-full items-center justify-center gap-4">
+          <div className="mt-2 flex items-center justify-center gap-2 border-t pt-2">
             <Button
               type="button"
               size="icon"
@@ -217,7 +261,7 @@ export default function MusicPage() {
               className={cn(currentTrack && likedTrackIds.includes(currentTrack.id) && 'text-primary')}
               onClick={() => currentTrack && rateTrack(currentTrack.id, 'like')}
             >
-              <ThumbsUp />
+              <Heart className={cn(currentTrack && likedTrackIds.includes(currentTrack.id) && 'fill-current')} />
             </Button>
             <Button
               type="button"
@@ -245,11 +289,11 @@ export default function MusicPage() {
           </div>
         </section>
 
-        <section aria-label="Worship music library" className="flex h-full flex-col rounded-3xl border bg-card p-3 shadow-sm sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-2 pb-4 pt-2">
+        <section aria-label="Worship music library" className="flex min-h-[32rem] flex-col rounded-3xl border bg-card p-3 shadow-sm sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b px-1 pb-3 pt-1">
             <div>
-              <h2 className="font-semibold text-lg">Your library</h2>
-              <p className="mt-1 text-xs text-muted-foreground">{queuedTrackIds.length} in your queue</p>
+              <h2 className="text-lg font-semibold">Your music</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">{visibleTracks.length} songs · {queuedTrackIds.length} queued</p>
             </div>
             <div className="relative w-full sm:max-w-56">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
@@ -263,7 +307,7 @@ export default function MusicPage() {
               />
             </div>
           </div>
-          <div className="flex gap-2 overflow-x-auto border-b px-1 py-3" role="group" aria-label="Music library filter">
+          <div className="flex gap-2 overflow-x-auto border-b px-1 py-2" role="group" aria-label="Music library filter">
             {([
               { key: 'all', label: 'All songs', icon: ListMusic },
               { key: 'liked', label: 'Liked', icon: Heart },
@@ -282,22 +326,22 @@ export default function MusicPage() {
               </Button>
             ))}
           </div>
-          <div className="min-h-72 flex-1 overflow-y-auto py-2">
+          <div className="min-h-72 flex-1 overflow-y-auto py-1">
             {queuedTrackIds.length > 0 && (
-              <div className="border-b pb-2 mb-2">
-                <p className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Up next</p>
+              <div className="mb-2 border-b pb-2">
+                <p className="px-3 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Up next</p>
                 {queuedTrackIds.map((id) => {
                   const queuedTrack = tracks.find((track) => track.id === id);
                   if (!queuedTrack) return null;
                   return (
-                    <div key={`queue-${id}`} className="flex items-center gap-2 px-2">
+                    <div key={`queue-${id}`} className="flex items-center gap-2 px-1">
                       <button
                         type="button"
                         onClick={() => {
                           removeFromQueue(id);
                           setCurrentTrack(queuedTrack);
                         }}
-                        className="min-w-0 flex-1 rounded-lg px-2 py-2 text-left hover:bg-muted"
+                        className="min-w-0 flex-1 rounded-lg px-2 py-1.5 text-left hover:bg-muted"
                       >
                         <span className="block truncate text-sm font-medium">{queuedTrack.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">{queuedTrack.artist}</span>
@@ -309,7 +353,7 @@ export default function MusicPage() {
               </div>
             )}
             {visibleTracks.length === 0 && (
-              <div className="flex flex-col items-center px-4 py-12 text-center">
+              <div className="flex flex-col items-center px-4 py-10 text-center">
                 <Music className="size-9 text-muted-foreground/60" aria-hidden="true" />
                 <p className="mt-3 text-sm text-muted-foreground">
                 {tracks.length === 0
@@ -324,43 +368,43 @@ export default function MusicPage() {
                 </p>
               </div>
             )}
-            {visibleTracks.map((track, idx) => {
+            {visibleTracks.map((track) => {
               const isCurrent = currentTrack?.id === track.id;
               return (
                 <div
                   key={track.id}
                   className={cn(
-                    'group flex items-center gap-2 rounded-xl p-2 transition-colors',
-                    isCurrent ? 'bg-primary/10' : 'hover:bg-muted',
+                    'group flex items-center gap-2 rounded-xl p-1.5 transition-colors',
+                    isCurrent ? 'bg-primary/10' : 'hover:bg-muted/70',
                   )}
                 >
                   <button
                     type="button"
                     onClick={() => setCurrentTrack(track)}
                     aria-label={`Play ${track.title} by ${track.artist}`}
-                    className="flex min-w-0 flex-1 items-center gap-3 p-1 text-left"
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-lg p-1 text-left"
                   >
-                    <div className="flex size-8 shrink-0 items-center justify-center text-sm font-medium text-muted-foreground">
-                      {isCurrent && isPlaying ? (
-                        <div className="flex items-end justify-center gap-[2px] h-4 w-4" aria-label="Playing">
-                          <div className="w-[3px] bg-primary animate-[bounce_1s_infinite] h-2" />
-                          <div className="w-[3px] bg-primary animate-[bounce_1s_infinite_0.2s] h-4" />
-                          <div className="w-[3px] bg-primary animate-[bounce_1s_infinite_0.4s] h-3" />
-                        </div>
-                      ) : (
-                        idx + 1
-                      )}
-                    </div>
+                    <TrackArtwork track={track} className="size-10 rounded-lg transition-transform group-hover:scale-105" />
                     <div className="min-w-0 flex-1">
                       <p className={cn("font-medium truncate", isCurrent && "text-primary")}>{track.title}</p>
                       <p className="text-xs text-muted-foreground truncate">{track.artist}</p>
                     </div>
-                    <div className="shrink-0 text-xs text-muted-foreground">
+                    <div className="shrink-0 text-xs tabular-nums text-muted-foreground">
                       {formatTime(track.duration)}
                     </div>
                   </button>
                   <div className="flex items-center gap-1">
                     {likedTrackIds.includes(track.id) && <Heart className="size-4 fill-current text-primary" aria-label="Liked" />}
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Play ${track.title}`}
+                      onClick={() => setCurrentTrack(track)}
+                      className="size-8 opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                    >
+                      <Play className="size-4" />
+                    </Button>
                     <TrackActions track={track} />
                   </div>
                 </div>

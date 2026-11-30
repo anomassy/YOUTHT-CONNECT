@@ -81,7 +81,7 @@ function storeMusicValue(key: string, value: string) {
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isAdminAuthenticated } = useAuth();
-  const { autoplayNext } = useSettings();
+  const { autoplayNext, playbackSpeed, playbackVolume } = useSettings();
   const [anonAlias, setAnonAlias] = useState<string>('');
   const [currentTrack, setCurrentTrack] = useState<GospelTrack | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -199,6 +199,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       audio.pause();
     }
   }, [isPlaying, currentTrack?.audioUrl]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = playbackVolume / 100;
+    audio.playbackRate = playbackSpeed;
+  }, [playbackSpeed, playbackVolume]);
 
   const togglePlayPause = () => {
     if (!currentTrack) {
