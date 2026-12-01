@@ -34,6 +34,62 @@ const ADMIN_USER: User = {
   createdAt: '',
 };
 
+const API_RETRY_DELAYS_MS = [500, 1500] as const;
+
+function wait(milliseconds: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+async function fetchWithRetry(input: RequestInfo | URL, init?: RequestInit) {
+  let attempt = 0;
+  while (true) {
+    let response: Response;
+    try {
+      response = await fetch(input, init);
+    } catch (error) {
+      if (attempt >= API_RETRY_DELAYS_MS.length) throw error;
+      await wait(API_RETRY_DELAYS_MS[attempt]);
+      attempt += 1;
+      continue;
+    }
+
+    if (response.status < 500 || attempt >= API_RETRY_DELAYS_MS.length) {
+      return response;
+    }
+    await wait(API_RETRY_DELAYS_MS[attempt]);
+    attempt += 1;
+  }
+}
+
+async function responseErrorMessage(response: Response, fallback: string) {
+  const contentType = response.headers.get('content-type')?.split(';', 1)[0].trim();
+  const body = await response.text();
+  let payload: unknown;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    payload = null;
+  }
+
+  if (isRecord(payload)) {
+    for (const key of ['detail', 'error', 'message']) {
+      const message = payload[key];
+      if (typeof message === 'string' && message) return message;
+    }
+  }
+
+  const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ''}`;
+  const responseType =
+    contentType && !contentType.toLowerCase().includes('json')
+      ? `; received ${contentType}`
+      : '';
+  return `${fallback} (HTTP ${status}${responseType}).`;
+}
+
 export const clerkPublishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as
   | string
   | undefined;
@@ -177,7 +233,7 @@ function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
         const sessionToken = await getToken();
         if (!sessionToken) throw new Error('Clerk did not provide a session token.');
         setToken(sessionToken);
-        const profileResponse = await fetch('/api/auth/me', {
+        const profileResponse = await fetchWithRetry('/api/auth/me', {
           headers: { Authorization: `Bearer ${sessionToken}` },
         });
 
@@ -192,7 +248,7 @@ function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
           if (!email || !username) {
             throw new Error('Add a primary email address to your Clerk profile before continuing.');
           }
-          const syncResponse = await fetch('/api/auth/clerk-sync', {
+          const syncResponse = await fetchWithRetry('/api/auth/clerk-sync', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -205,14 +261,17 @@ function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
               email,
             }),
           });
-          const syncResult = await syncResponse.json();
           if (!syncResponse.ok) {
-            throw new Error(syncResult.detail || 'Could not link your Clerk account.');
+            throw new Error(
+              await responseErrorMessage(syncResponse, 'Could not link your Clerk account.'),
+            );
           }
+          const syncResult = await syncResponse.json();
           profileResult = syncResult;
         } else {
-          const errorResult = await profileResponse.json().catch(() => ({}));
-          throw new Error(errorResult.detail || 'Could not load your account profile.');
+          throw new Error(
+            await responseErrorMessage(profileResponse, 'Could not load your account profile.'),
+          );
         }
         if (active && profileResult?.user) {
           setUser(profileResult.user);
