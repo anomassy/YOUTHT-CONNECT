@@ -5,8 +5,10 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 
 import { AuthProvider } from './context/AuthContext';
 import { AppProvider } from './context/AppContext';
-import { AuthGuard } from './components/auth-guard';
+import { SettingsProvider } from './context/SettingsContext';
+import { AdminGuard, AuthGuard } from './components/auth-guard';
 import { Layout } from './components/layout';
+import { AdminLayout } from './components/admin-layout';
 
 import NotFound from '@/pages/not-found';
 import Login from './pages/login';
@@ -21,6 +23,7 @@ import ReadingPlans from './pages/reading-plans';
 import Events from './pages/events';
 import Profile from './pages/profile';
 import More from './pages/more';
+import Settings from './pages/settings';
 
 import AdminIndex from './pages/admin/index';
 import AdminDevotions from './pages/admin/devotions';
@@ -28,6 +31,7 @@ import AdminEvents from './pages/admin/events';
 import AdminQuestions from './pages/admin/questions';
 import AdminMusic from './pages/admin/music';
 import AdminStudyGuides from './pages/admin/study-guides';
+import AdminChatReports from './pages/admin/chat-reports';
 
 const queryClient = new QueryClient();
 
@@ -44,19 +48,21 @@ function AuthenticatedApp() {
           <Route path="/reading-plans" component={ReadingPlans} />
           <Route path="/events" component={Events} />
           <Route path="/profile" component={Profile} />
+          <Route path="/settings" component={Settings} />
           <Route path="/more" component={More} />
-          
-          <Route path="/admin" component={AdminIndex} />
-          <Route path="/admin/devotions" component={AdminDevotions} />
-          <Route path="/admin/events" component={AdminEvents} />
-          <Route path="/admin/questions" component={AdminQuestions} />
-          <Route path="/admin/music" component={AdminMusic} />
-          <Route path="/admin/study-guides" component={AdminStudyGuides} />
-          
+
           <Route component={NotFound} />
         </Switch>
       </Layout>
     </AuthGuard>
+  );
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  return (
+    <AdminGuard>
+      <AdminLayout>{children}</AdminLayout>
+    </AdminGuard>
   );
 }
 
@@ -66,6 +72,13 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
       <Route path="/admin-login" component={AdminLogin} />
+      <Route path="/admin"><AdminRoute><AdminIndex /></AdminRoute></Route>
+      <Route path="/admin/devotions"><AdminRoute><AdminDevotions /></AdminRoute></Route>
+      <Route path="/admin/events"><AdminRoute><AdminEvents /></AdminRoute></Route>
+      <Route path="/admin/questions"><AdminRoute><AdminQuestions /></AdminRoute></Route>
+      <Route path="/admin/music"><AdminRoute><AdminMusic /></AdminRoute></Route>
+      <Route path="/admin/study-guides"><AdminRoute><AdminStudyGuides /></AdminRoute></Route>
+      <Route path="/admin/chat-reports"><AdminRoute><AdminChatReports /></AdminRoute></Route>
       <Route component={AuthenticatedApp} />
     </Switch>
   );
@@ -76,12 +89,14 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <AppProvider>
-            <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
-              <Router />
-            </WouterRouter>
-            <Toaster />
-          </AppProvider>
+          <SettingsProvider>
+            <AppProvider>
+              <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, '')}>
+                <Router />
+              </WouterRouter>
+              <Toaster />
+            </AppProvider>
+          </SettingsProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

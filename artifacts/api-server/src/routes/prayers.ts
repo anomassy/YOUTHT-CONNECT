@@ -10,6 +10,17 @@ import { requireAuth, type AuthedRequest } from "../lib/auth";
 
 const router: IRouter = Router();
 
+type PrayerRow = {
+  id: number;
+  userId: number;
+  content: string;
+  isAnonymous: boolean;
+  prayCount: number;
+  createdAt: Date;
+  firstName: string | null;
+  username: string | null;
+};
+
 router.get("/prayers", requireAuth, async (req: AuthedRequest, res) => {
   const rows = await db
     .select({
@@ -30,10 +41,12 @@ router.get("/prayers", requireAuth, async (req: AuthedRequest, res) => {
     .select()
     .from(prayerPraysTable)
     .where(eq(prayerPraysTable.userId, req.userId!));
-  const prayedIds = new Set(mine.map((m) => m.prayerRequestId));
+  const prayedIds = new Set(mine.map(
+    (m: typeof prayerPraysTable.$inferSelect) => m.prayerRequestId,
+  ));
 
   return res.json({
-    prayers: rows.map((r) => ({
+    prayers: rows.map((r: PrayerRow) => ({
       id: r.id,
       content: r.content,
       isAnonymous: r.isAnonymous,

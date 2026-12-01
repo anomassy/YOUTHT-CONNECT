@@ -9,13 +9,16 @@ import {
   Type,
   PanelLeftClose,
   PanelLeft,
+  PanelTop,
   Music2,
   Columns2,
-  Smartphone,
   ShieldCheck,
   LockKeyhole,
   UserRound,
-  Sparkles,
+  Volume2,
+  Gauge,
+  ListMusic,
+  ChevronDown,
 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -30,30 +33,37 @@ import { useAuth } from "@/context/AuthContext";
 import {
   useSettings,
   type AccentColor,
-  type ContentDensity,
+  type ColorPalette,
+  type CornerStyle,
+  type DensityPreference,
   type FontScale,
   type NavigationLayout,
   type MusicLayout,
-  type MobileNavigation,
   type ThemePreference,
+  type PlaybackSpeed,
 } from "@/context/SettingsContext";
 import { cn } from "@/lib/utils";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Slider } from "@/components/ui/slider";
+import { useAppContext } from "@/context/AppContext";
+import { useToast } from "@/hooks/use-toast";
 
-function ChoiceGroup<T extends string>({
+function ChoiceGroup<T extends string | number>({
   label,
   value,
   options,
   onChange,
+  showHeading = true,
 }: {
   label: string;
   value: T;
   options: { value: T; label: string; icon?: typeof Sun }[];
   onChange: (value: T) => void;
+  showHeading?: boolean;
 }) {
   return (
     <div>
-      <h3 className="text-sm font-medium mb-3">{label}</h3>
+      {showHeading && <h3 className="mb-3 text-sm font-medium">{label}</h3>}
       <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
         {options.map((option) => {
           const Icon = option.icon;
@@ -78,6 +88,27 @@ function ChoiceGroup<T extends string>({
   );
 }
 
+function SettingDisclosure({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <details className="group rounded-xl border bg-card">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-3 font-medium outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+        <span>{title}</span>
+        <ChevronDown
+          className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="border-t px-3 py-3">{children}</div>
+    </details>
+  );
+}
+
 const themeOptions: {
   value: ThemePreference;
   label: string;
@@ -98,6 +129,39 @@ const accentOptions: { value: AccentColor; label: string; swatch: string }[] = [
   { value: "cyan", label: "Cyan", swatch: "#087287" },
   { value: "plum", label: "Plum", swatch: "#85308f" },
   { value: "gold", label: "Gold", swatch: "#9a6813" },
+  { value: "blue", label: "Blue", swatch: "#175db5" },
+  { value: "indigo", label: "Indigo", swatch: "#2a328f" },
+  { value: "lavender", label: "Lavender", swatch: "#7140a6" },
+  { value: "mint", label: "Mint", swatch: "#1c875f" },
+  { value: "coral", label: "Coral", swatch: "#bd3928" },
+  { value: "slate", label: "Slate", swatch: "#435569" },
+  { value: "lime", label: "Lime", swatch: "#55851a" },
+  { value: "burgundy", label: "Burgundy", swatch: "#8d214b" },
+  { value: "sky", label: "Sky", swatch: "#0b82b5" },
+  { value: "pink", label: "Pink", swatch: "#ad1f68" },
+  { value: "red", label: "Red", swatch: "#b31d1d" },
+  { value: "amber", label: "Amber", swatch: "#a96708" },
+  { value: "green", label: "Green", swatch: "#1b7a3a" },
+];
+
+const paletteOptions: {
+  value: ColorPalette;
+  label: string;
+  swatches: string[];
+  accentColor: AccentColor;
+}[] = [
+  { value: "classic", label: "Classic", swatches: ["#28345d", "#d9deeb", "#ffffff"], accentColor: "navy" },
+  { value: "ocean", label: "Ocean", swatches: ["#087e9d", "#d6edf2", "#f7fcfd"], accentColor: "cyan" },
+  { value: "forest", label: "Forest", swatches: ["#26734d", "#dceee2", "#f8fcf8"], accentColor: "emerald" },
+  { value: "sunset", label: "Sunset", swatches: ["#b84e36", "#f6e2d7", "#fffaf7"], accentColor: "orange" },
+  { value: "lavender", label: "Lavender", swatches: ["#7952a5", "#e9e0f3", "#fcfaff"], accentColor: "lavender" },
+  { value: "rose", label: "Rose", swatches: ["#a63e66", "#f4e0e8", "#fffafd"], accentColor: "rose" },
+  {
+    value: "midnight-glow",
+    label: "Midnight Gold & Teal",
+    swatches: ["#d9b45f", "#176d72", "#0a1220"],
+    accentColor: "gold",
+  },
 ];
 
 function SettingToggle({
@@ -117,7 +181,7 @@ function SettingToggle({
       role="switch"
       aria-checked={enabled}
       onClick={() => onChange(!enabled)}
-      className="flex w-full items-center justify-between gap-4 rounded-lg border p-4 text-left hover:bg-muted/50"
+      className="flex w-full items-center justify-between gap-4 rounded-lg border p-3 text-left hover:bg-muted/50"
     >
       <span>
         <span className="block font-medium">{label}</span>
@@ -144,17 +208,22 @@ function SettingToggle({
 
 export default function SettingsPage() {
   const { user, logout } = useAuth();
+  const { clearMusicPreferences } = useAppContext();
+  const { toast } = useToast();
   const {
     theme,
+    colorPalette,
+    density,
     navigationLayout,
-    contentDensity,
     musicLayout,
     fontScale,
+    cornerStyle,
     accentColor,
-    mobileNavigation,
     highContrast,
     reduceMotion,
     autoplayNext,
+    playbackVolume,
+    playbackSpeed,
     updateSettings,
     resetSettings,
   } = useSettings();
@@ -163,18 +232,24 @@ export default function SettingsPage() {
     if (window.confirm("Sign out of Youth Connect on this device?")) logout();
   };
 
+  const clearListeningPreferences = () => {
+    if (!window.confirm("Clear your liked, saved, and queued songs on this device?")) return;
+    clearMusicPreferences();
+    toast({ description: "Your listening preferences have been cleared." });
+  };
+
   return (
-    <div className="settings-page mx-auto max-w-4xl space-y-6 p-4 md:p-8">
+    <div className="settings-page mx-auto max-w-5xl space-y-4 px-3 py-4 sm:px-4 md:px-6 md:py-6">
       <header>
         <p className="text-sm font-medium text-primary">Personalize</p>
         <h1 className="mt-1 text-3xl font-serif">Settings</h1>
         <p className="mt-2 text-muted-foreground">
           Make Youth Connect feel comfortable and work the way you prefer. These
-          choices are saved on this device.
+          preferences are saved separately for your account on this device.
         </p>
       </header>
 
-      <Tabs defaultValue="appearance" className="space-y-4">
+      <Tabs defaultValue="appearance" className="space-y-3">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
           <TabsTrigger value="appearance" className="gap-2 py-2">
             <Sun className="size-4" /> Appearance
@@ -186,7 +261,7 @@ export default function SettingsPage() {
             <Accessibility className="size-4" /> Accessibility
           </TabsTrigger>
           <TabsTrigger value="system" className="gap-2 py-2">
-            <Sparkles className="size-4" /> System
+            <Music2 className="size-4" /> Playback
           </TabsTrigger>
           <TabsTrigger value="privacy" className="gap-2 py-2">
             <ShieldCheck className="size-4" /> Privacy
@@ -195,23 +270,85 @@ export default function SettingsPage() {
 
         <TabsContent value="appearance">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <Sun className="size-5 text-primary" /> Appearance
               </CardTitle>
               <CardDescription>
-                Choose your color theme, accent, and reading size.
+                Choose a palette, accent, density, and reading size.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <ChoiceGroup
-                label="Color theme"
-                value={theme}
-                options={themeOptions}
-                onChange={(value) => updateSettings({ theme: value })}
-              />
-              <div>
-                <h3 className="text-sm font-medium mb-3">Accent color</h3>
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <SettingDisclosure title="Display density">
+                <ChoiceGroup
+                  label="Display density"
+                  value={density}
+                  options={[
+                    { value: "compact" as DensityPreference, label: "Compact" },
+                    {
+                      value: "comfortable" as DensityPreference,
+                      label: "Comfortable",
+                    },
+                  ]}
+                  showHeading={false}
+                  onChange={(value) => updateSettings({ density: value })}
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Color mode">
+                <ChoiceGroup
+                  label="Color mode"
+                  value={theme}
+                  options={themeOptions}
+                  showHeading={false}
+                  onChange={(value) => updateSettings({ theme: value })}
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Color palette">
+                <div
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+                  role="group"
+                  aria-label="Color palette"
+                >
+                  {paletteOptions.map((palette) => (
+                    <Button
+                      key={palette.value}
+                      type="button"
+                      variant="outline"
+                      aria-pressed={colorPalette === palette.value}
+                      onClick={() =>
+                        updateSettings({
+                          colorPalette: palette.value,
+                          accentColor: palette.accentColor,
+                        })
+                      }
+                      className={cn(
+                        "h-12 justify-start",
+                        colorPalette === palette.value &&
+                          "border-primary ring-2 ring-ring",
+                      )}
+                    >
+                      <span className="flex -space-x-1" aria-hidden="true">
+                        {palette.swatches.map((swatch) => (
+                          <span
+                            key={swatch}
+                            className="size-4 rounded-full border border-background"
+                            style={{ backgroundColor: swatch }}
+                          />
+                        ))}
+                      </span>
+                      {palette.label}
+                      {colorPalette === palette.value && (
+                        <Check className="ml-auto" aria-hidden="true" />
+                      )}
+                    </Button>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Selecting a palette applies its full color combination
+                  immediately. You can customize the accent separately below.
+                </p>
+              </SettingDisclosure>
+              <SettingDisclosure title="Accent color">
                 <div
                   className="grid grid-cols-2 gap-2 sm:grid-cols-3"
                   role="group"
@@ -244,122 +381,117 @@ export default function SettingsPage() {
                     </Button>
                   ))}
                 </div>
-              </div>
-              <ChoiceGroup
-                label="Text size"
-                value={fontScale}
-                options={[
-                  { value: "small" as FontScale, label: "Small", icon: Type },
-                  {
-                    value: "standard" as FontScale,
-                    label: "Standard",
-                    icon: Type,
-                  },
-                  { value: "large" as FontScale, label: "Large", icon: Type },
-                ]}
-                onChange={(value) => updateSettings({ fontScale: value })}
-              />
-              <div className="flex justify-end border-t pt-5">
+              </SettingDisclosure>
+              <SettingDisclosure title="Interface style">
+                <ChoiceGroup
+                  label="Interface style"
+                  value={cornerStyle}
+                  options={[
+                    { value: "rounded" as CornerStyle, label: "Soft corners" },
+                    { value: "balanced" as CornerStyle, label: "Classic" },
+                    { value: "crisp" as CornerStyle, label: "Crisp corners" },
+                  ]}
+                  showHeading={false}
+                  onChange={(value) => updateSettings({ cornerStyle: value })}
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Text size">
+                <ChoiceGroup
+                  label="Text size"
+                  value={fontScale}
+                  options={[
+                    { value: "small" as FontScale, label: "Small", icon: Type },
+                    {
+                      value: "standard" as FontScale,
+                      label: "Standard",
+                      icon: Type,
+                    },
+                    { value: "large" as FontScale, label: "Large", icon: Type },
+                  ]}
+                  showHeading={false}
+                  onChange={(value) => updateSettings({ fontScale: value })}
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Reset preferences">
                 <Button type="button" variant="outline" onClick={resetSettings}>
                   <RotateCcw aria-hidden="true" />
-                  Reset to defaults
+                  Reset all preferences
                 </Button>
-              </div>
+              </SettingDisclosure>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="layout">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <LayoutDashboard className="size-5 text-primary" /> Layout
               </CardTitle>
               <CardDescription>
-                Adjust navigation, spacing, and the music player arrangement.
+                Choose how navigation and the music player are arranged.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-6">
-              <ChoiceGroup
-                label="Desktop navigation"
-                value={navigationLayout}
-                options={[
-                  {
-                    value: "expanded" as NavigationLayout,
-                    label: "Expanded",
-                    icon: PanelLeft,
-                  },
-                  {
-                    value: "compact" as NavigationLayout,
-                    label: "Compact",
-                    icon: PanelLeftClose,
-                  },
-                ]}
-                onChange={(value) =>
-                  updateSettings({ navigationLayout: value })
-                }
-              />
-              <ChoiceGroup
-                label="Content spacing"
-                value={contentDensity}
-                options={[
-                  {
-                    value: "comfortable" as ContentDensity,
-                    label: "Comfortable",
-                  },
-                  { value: "compact" as ContentDensity, label: "Compact" },
-                ]}
-                onChange={(value) => updateSettings({ contentDensity: value })}
-              />
-              <ChoiceGroup
-                label="Music player layout"
-                value={musicLayout}
-                options={[
-                  {
-                    value: "split" as MusicLayout,
-                    label: "Split view",
-                    icon: Columns2,
-                  },
-                  {
-                    value: "player-first" as MusicLayout,
-                    label: "Player first",
-                    icon: Music2,
-                  },
-                ]}
-                onChange={(value) => updateSettings({ musicLayout: value })}
-              />
-              <div className="border-t pt-5">
-                <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
-                  <Smartphone className="size-4" /> Phone navigation
-                </h3>
-                <p className="mb-3 text-sm text-muted-foreground">
-                  Choose how the mobile bottom navigation is displayed.
-                </p>
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <SettingDisclosure title="Desktop navigation">
                 <ChoiceGroup
-                  label="Mobile navigation"
-                  value={mobileNavigation}
+                  label="Desktop navigation"
+                  value={navigationLayout}
+                  showHeading={false}
                   options={[
                     {
-                      value: "standard" as MobileNavigation,
-                      label: "Icons + labels",
+                      value: "expanded" as NavigationLayout,
+                      label: "Expanded",
+                      icon: PanelLeft,
                     },
                     {
-                      value: "compact" as MobileNavigation,
-                      label: "Compact icons",
+                      value: "compact" as NavigationLayout,
+                      label: "Compact",
+                      icon: PanelLeftClose,
+                    },
+                    {
+                      value: "top" as NavigationLayout,
+                      label: "Top bar",
+                      icon: PanelTop,
                     },
                   ]}
                   onChange={(value) =>
-                    updateSettings({ mobileNavigation: value })
+                    updateSettings({ navigationLayout: value })
                   }
                 />
-              </div>
+              </SettingDisclosure>
+              <SettingDisclosure title="Music player layout">
+                <ChoiceGroup
+                  label="Music player layout"
+                  value={musicLayout}
+                  showHeading={false}
+                  options={[
+                    {
+                      value: "split" as MusicLayout,
+                      label: "Split view",
+                      icon: Columns2,
+                    },
+                    {
+                      value: "player-first" as MusicLayout,
+                      label: "Player first",
+                      icon: Music2,
+                    },
+                    {
+                      value: "library-first" as MusicLayout,
+                      label: "Library first",
+                      icon: ListMusic,
+                    },
+                  ]}
+                  onChange={(value) => updateSettings({ musicLayout: value })}
+                />
+              </SettingDisclosure>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="accessibility">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <Accessibility className="size-5 text-primary" /> Accessibility
               </CardTitle>
@@ -367,53 +499,99 @@ export default function SettingsPage() {
                 Adjust contrast and motion to suit your needs.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <SettingToggle
-                label="High contrast"
-                description="Strengthen borders and focus outlines throughout the app."
-                enabled={highContrast}
-                onChange={(enabled) =>
-                  updateSettings({ highContrast: enabled })
-                }
-              />
-              <SettingToggle
-                label="Reduce motion"
-                description="Reduce non-essential animations and transitions."
-                enabled={reduceMotion}
-                onChange={(enabled) =>
-                  updateSettings({ reduceMotion: enabled })
-                }
-              />
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <SettingDisclosure title="High contrast">
+                <SettingToggle
+                  label="High contrast"
+                  description="Strengthen borders and focus outlines throughout the app."
+                  enabled={highContrast}
+                  onChange={(enabled) =>
+                    updateSettings({ highContrast: enabled })
+                  }
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Reduce motion">
+                <SettingToggle
+                  label="Reduce motion"
+                  description="Reduce non-essential animations and transitions."
+                  enabled={reduceMotion}
+                  onChange={(enabled) =>
+                    updateSettings({ reduceMotion: enabled })
+                  }
+                />
+              </SettingDisclosure>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="system">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
-                <Sparkles className="size-5 text-primary" /> System
+                <Music2 className="size-5 text-primary" /> Playback
               </CardTitle>
               <CardDescription>
                 Control how playback behaves on this device.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <SettingToggle
-                label="Play the next song automatically"
-                description="Continue through your queue when a song ends."
-                enabled={autoplayNext}
-                onChange={(enabled) =>
-                  updateSettings({ autoplayNext: enabled })
-                }
-              />
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <SettingDisclosure title="Autoplay next song">
+                <SettingToggle
+                  label="Play the next song automatically"
+                  description="Continue through your queue when a song ends."
+                  enabled={autoplayNext}
+                  onChange={(enabled) =>
+                    updateSettings({ autoplayNext: enabled })
+                  }
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Default volume">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Volume2 className="size-4 text-primary" aria-hidden="true" />
+                    <div>
+                      <p className="text-xs text-muted-foreground">Applies to music played on this device.</p>
+                    </div>
+                  </div>
+                  <span className="text-sm tabular-nums text-muted-foreground">{playbackVolume}%</span>
+                </div>
+                <Slider
+                  aria-label="Default music volume"
+                  value={[playbackVolume]}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onValueChange={(value) => updateSettings({ playbackVolume: value[0] })}
+                />
+              </SettingDisclosure>
+              <SettingDisclosure title="Playback speed">
+                <div className="mb-3 flex items-center gap-2">
+                  <Gauge className="size-4 text-primary" aria-hidden="true" />
+                  <div>
+                    <p className="text-xs text-muted-foreground">Choose a comfortable listening pace.</p>
+                  </div>
+                </div>
+                <ChoiceGroup
+                  label="Playback speed"
+                  value={playbackSpeed}
+                  options={[
+                    { value: 0.75 as PlaybackSpeed, label: "0.75×" },
+                    { value: 1 as PlaybackSpeed, label: "Normal" },
+                    { value: 1.25 as PlaybackSpeed, label: "1.25×" },
+                    { value: 1.5 as PlaybackSpeed, label: "1.5×" },
+                    { value: 2 as PlaybackSpeed, label: "2×" },
+                  ]}
+                  showHeading={false}
+                  onChange={(value) => updateSettings({ playbackSpeed: value })}
+                />
+              </SettingDisclosure>
             </CardContent>
           </Card>
         </TabsContent>
 
         <TabsContent value="privacy">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
               <CardTitle className="flex items-center gap-2">
                 <ShieldCheck className="size-5 text-primary" /> Privacy &
                 security
@@ -422,40 +600,54 @@ export default function SettingsPage() {
                 Manage your account session and profile.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <LockKeyhole className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                  <div>
-                    <p className="font-medium">
-                      Signed in as{" "}
-                      {user?.email || user?.username || "Youth Connect user"}
-                    </p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      Sign out to end this account session on this device.
+            <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <SettingDisclosure title="Account session">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-start gap-3">
+                    <LockKeyhole className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                    <div className="min-w-0">
+                      <p className="break-all font-medium">
+                        Signed in as{" "}
+                        {user?.email || user?.username || "Youth Connect user"}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Sign out to end this account session on this device.
+                      </p>
+                    </div>
+                  </div>
+                  <Button type="button" variant="outline" onClick={signOut}>
+                    Sign out
+                  </Button>
+                </div>
+              </SettingDisclosure>
+              <SettingDisclosure title="Listening preferences">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <ListMusic className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">
+                      Clear liked songs, saved songs, your queue, and shuffle/repeat preferences from this device.
                     </p>
                   </div>
+                  <Button type="button" variant="outline" onClick={clearListeningPreferences}>
+                    Clear music data
+                  </Button>
                 </div>
-                <Button type="button" variant="outline" onClick={signOut}>
-                  Sign out
-                </Button>
-              </div>
-              <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3">
-                  <UserRound className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                  <div>
-                    <p className="font-medium">Profile</p>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      View and manage your account profile.
+              </SettingDisclosure>
+              <SettingDisclosure title="Profile">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <UserRound className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
+                    <p className="text-sm text-muted-foreground">
+                      View and manage your account profile and password.
                     </p>
                   </div>
+                  <Button asChild type="button" variant="outline">
+                    <Link href="/profile">
+                      <UserRound aria-hidden="true" /> Manage profile
+                    </Link>
+                  </Button>
                 </div>
-                <Button asChild type="button" variant="outline">
-                  <Link href="/profile">
-                    <UserRound aria-hidden="true" /> Manage profile
-                  </Link>
-                </Button>
-              </div>
+              </SettingDisclosure>
             </CardContent>
           </Card>
         </TabsContent>

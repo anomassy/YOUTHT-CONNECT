@@ -1,111 +1,210 @@
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
-import { Home, BookOpen, Heart, MessageCircle, MoreHorizontal } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarDays,
+  Church,
+  Heart,
+  Home,
+  MessageCircle,
+  MoreHorizontal,
+  LogOut,
+  Moon,
+  Music2,
+  Settings,
+  Sun,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useAppContext } from '@/context/AppContext';
+import { useSettings } from '@/context/SettingsContext';
 import { useAuth } from '@/context/AuthContext';
 
 export function Navigation() {
   const [location] = useLocation();
-  const { currentTrack, isPlaying, togglePlayPause } = useAppContext();
-  const { user } = useAuth();
+  const { navigationLayout, theme, updateSettings } = useSettings();
+  const { logout } = useAuth();
+  const [systemPrefersDark, setSystemPrefersDark] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches,
+  );
+  const isDark = theme === 'dark' || (theme === 'system' && systemPrefersDark);
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-color-scheme: dark)');
+    const updateSystemPreference = () => setSystemPrefersDark(preference.matches);
+    preference.addEventListener('change', updateSystemPreference);
+    return () => preference.removeEventListener('change', updateSystemPreference);
+  }, []);
 
   const navItems = [
     { href: '/', label: 'Home', icon: Home },
     { href: '/devotion', label: 'Devotion', icon: BookOpen },
     { href: '/prayer', label: 'Prayer', icon: Heart },
     { href: '/community', label: 'Community', icon: MessageCircle },
+    { href: '/music', label: 'Worship music', icon: Music2 },
+    { href: '/events', label: 'Events', icon: CalendarDays },
+    { href: '/reading-plans', label: 'Study guides', icon: BookOpen },
     { href: '/more', label: 'More', icon: MoreHorizontal },
   ];
 
+  const mobileNavItems = navItems.filter(({ href }) =>
+    ['/', '/devotion', '/prayer', '/community', '/music', '/more'].includes(href),
+  );
+
   return (
     <>
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex flex-col fixed inset-y-0 left-0 w-64 bg-sidebar text-sidebar-foreground border-r border-sidebar-border z-40">
-        <div className="p-6">
-          <h1 className="text-xl font-bold tracking-tight text-sidebar-primary">Youth Connect</h1>
-        </div>
-        
-        <nav className="flex-1 px-4 space-y-2">
+      <header className={cn(
+        'sticky top-0 z-40 hidden items-center gap-3 border-b border-sidebar-border bg-sidebar/90 px-3 text-sidebar-foreground backdrop-blur-lg',
+        navigationLayout === 'top' ? 'md:flex' : 'md:hidden',
+      )}>
+        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-lg p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+            <Church className="size-5" aria-hidden="true" />
+          </span>
+          <span className="hidden lg:block">
+            <span className="block text-sm font-semibold">Youth Connect</span>
+            <span className="block text-[10px] text-sidebar-foreground/60">Faith. Friends. Fellowship.</span>
+          </span>
+        </Link>
+        <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-2">
           {navItems.map((item) => {
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
             return (
-              <Link key={item.href} href={item.href} className={cn(
-                "flex items-center gap-3 px-4 py-3 rounded-md transition-colors",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium" 
-                  : "text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground"
-              )}>
-                <item.icon className="w-5 h-5" />
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors lg:text-sm',
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+                )}
+              >
+                <item.icon className="size-4 shrink-0" aria-hidden="true" />
                 <span>{item.label}</span>
               </Link>
             );
           })}
         </nav>
+        <Link
+          href="/settings"
+          aria-current={location === '/settings' ? 'page' : undefined}
+          aria-label="Settings"
+          className={cn(
+            'inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors',
+            location === '/settings'
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+          )}
+        >
+          <Settings className="size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Settings</span>
+        </Link>
+      </header>
 
-        {currentTrack && (
-          <div className="p-4 border-t border-sidebar-border bg-sidebar-accent/20">
-            <div className="flex items-center justify-between">
-              <div className="truncate pr-2">
-                <p className="text-sm font-medium truncate">{currentTrack.title}</p>
-                <p className="text-xs text-sidebar-foreground/60 truncate">{currentTrack.artist}</p>
-              </div>
-              <button
-                onClick={togglePlayPause}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-sidebar-primary text-sidebar-primary-foreground flex-shrink-0"
-              >
-                {isPlaying ? (
-                  <div className="w-3 h-3 flex gap-1"><div className="w-1 bg-current h-full"/><div className="w-1 bg-current h-full"/></div>
-                ) : (
-                  <div className="w-0 h-0 border-t-4 border-t-transparent border-l-6 border-l-current border-b-4 border-b-transparent ml-1" />
-                )}
-              </button>
-            </div>
+      <aside className={cn(
+        'flex-col fixed inset-y-0 left-0 bg-sidebar/90 text-sidebar-foreground border-r border-sidebar-border z-40 backdrop-blur-lg transition-[width] duration-200',
+        navigationLayout === 'top' ? 'hidden' : 'hidden md:flex',
+        navigationLayout === 'compact' ? 'w-20' : 'w-64',
+      )}>
+        <div className={cn('flex items-center gap-3 px-5 py-6', navigationLayout === 'compact' && 'justify-center px-3')}>
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+            <Church className="size-5" aria-hidden="true" />
+          </span>
+          <div className={cn('min-w-0', navigationLayout === 'compact' && 'sr-only')}>
+            <p className="truncate font-semibold tracking-tight">Youth Connect</p>
+            <p className="mt-0.5 text-xs text-sidebar-foreground/60">Faith. Friends. Fellowship.</p>
           </div>
-        )}
-
-        <div className="p-4 border-t border-sidebar-border">
-          <Link href="/profile" className="flex items-center gap-3 group">
-            <div className="w-10 h-10 rounded-full bg-sidebar-primary/20 flex items-center justify-center text-sidebar-primary group-hover:bg-sidebar-primary/30 transition-colors">
-              {user?.firstName?.[0]}{user?.lastName?.[0]}
-            </div>
-            <div className="flex-1 truncate">
-              <p className="text-sm font-medium truncate">{user?.firstName} {user?.lastName}</p>
-              <p className="text-xs text-sidebar-foreground/60 truncate">@{user?.username}</p>
-            </div>
-          </Link>
         </div>
-      </aside>
 
-      {/* Mobile Bottom Bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-card border-t border-border z-40 pb-safe">
-        {currentTrack && (
-          <div className="px-4 py-2 border-b border-border bg-muted/30 flex items-center justify-between">
-            <div className="truncate pr-2 flex-1">
-              <p className="text-xs font-medium truncate">{currentTrack.title}</p>
-              <p className="text-[10px] text-muted-foreground truncate">{currentTrack.artist}</p>
-            </div>
-            <button
-              onClick={togglePlayPause}
-              className="w-7 h-7 flex items-center justify-center rounded-full bg-primary text-primary-foreground flex-shrink-0"
-            >
-              {isPlaying ? (
-                <div className="w-2.5 h-2.5 flex gap-0.5"><div className="w-1 bg-current h-full"/><div className="w-1 bg-current h-full"/></div>
-              ) : (
-                <div className="w-0 h-0 border-t-3 border-t-transparent border-l-5 border-l-current border-b-3 border-b-transparent ml-0.5" />
-              )}
-            </button>
-          </div>
-        )}
-        <div className="flex justify-around items-center h-16">
+        <nav aria-label="Main navigation" className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
           {navItems.map((item) => {
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
             return (
-              <Link key={item.href} href={item.href} className={cn(
-                "flex flex-col items-center justify-center w-full h-full space-y-1",
-                isActive ? "text-primary" : "text-muted-foreground"
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors',
+                  navigationLayout === 'compact' && 'justify-center px-2',
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+                )}
+              >
+                <item.icon className="size-5 shrink-0" aria-hidden="true" />
+                <span className={cn(navigationLayout === 'compact' && 'sr-only')}>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-4 border-t border-sidebar-border">
+          <Link
+            href="/settings"
+            aria-current={location === '/settings' ? 'page' : undefined}
+            className={cn(
+              'flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors',
+              location === '/settings'
+                ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+              navigationLayout === 'compact' && 'justify-center px-2',
+            )}
+          >
+            <Settings className="size-5 shrink-0" />
+            <span className={cn(navigationLayout === 'compact' && 'sr-only')}>Settings</span>
+          </Link>
+          <div className={cn(
+            'mt-3 flex items-center justify-between gap-2 border-t border-sidebar-border pt-3',
+            navigationLayout === 'compact' && 'flex-col',
+          )}>
+            <button
+              type="button"
+              role="switch"
+              aria-label="Dark mode"
+              aria-checked={isDark}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => updateSettings({ theme: isDark ? 'light' : 'dark' })}
+              className="inline-flex h-9 w-[52px] shrink-0 items-center rounded-full border border-sidebar-border bg-sidebar-accent/70 px-1 transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+            >
+              <span className={cn(
+                'flex size-6 items-center justify-center rounded-full bg-sidebar-foreground text-sidebar shadow-sm transition-transform duration-200',
+                isDark && 'translate-x-5',
               )}>
-                <item.icon className={cn("w-5 h-5", isActive && "fill-primary/20")} />
-                <span className="text-[10px] font-medium">{item.label}</span>
+                {isDark
+                  ? <Moon className="size-3.5" aria-hidden="true" />
+                  : <Sun className="size-3.5" aria-hidden="true" />}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={logout}
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl text-sidebar-foreground/70 transition-colors hover:bg-destructive/15 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+            >
+              <LogOut className="size-5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <nav aria-label="Mobile navigation" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/90 pb-safe backdrop-blur-lg md:hidden">
+        <div className="mx-auto flex h-16 max-w-xl items-center justify-around px-1">
+          {mobileNavItems.map((item) => {
+            const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'mobile-nav-item flex h-full w-full flex-col items-center justify-center gap-1',
+                  isActive ? 'text-primary' : 'text-muted-foreground',
+                )}
+              >
+                <item.icon className={cn('mobile-nav-icon size-5', isActive && 'fill-primary/10')} aria-hidden="true" />
+                <span className="mobile-nav-label text-[10px] font-medium leading-none">{item.label}</span>
               </Link>
             );
           })}

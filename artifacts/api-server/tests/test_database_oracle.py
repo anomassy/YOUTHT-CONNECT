@@ -1,16 +1,17 @@
-import json
+import asyncio
 import os
 import sys
+import tempfile
 import unittest
 from decimal import Decimal
-from io import BytesIO
 from pathlib import Path
-from urllib.error import HTTPError
 from unittest.mock import patch
+from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 with patch.dict(os.environ, {"DATABASE_URL": "oracle://", "AUTH_PROVIDER": "clerk"}):
     from fastapi import HTTPException
+    from starlette.requests import Request
     from starlette.routing import Match
     from server.database import (
         OracleCursor,
@@ -19,16 +20,22 @@ with patch.dict(os.environ, {"DATABASE_URL": "oracle://", "AUTH_PROVIDER": "cler
         _oracle_sql,
         create_tables,
     )
-    from server.routes.music import _database_object_response
+    from server.routes.music import (
+        _database_object_response,
+        serve_storage_object,
+        upload_local_profile_photo,
+    )
     from server.routes.auth import AdminLoginRequest, admin_login
     from server.routes.chat import (
         _add_message_metadata,
         _get_message_for_user,
         _message_out,
-        ask_ai_about_chat_message,
+        list_chat_conversations,
+        list_direct_messages,
+        send_direct_message,
         router as chat_router,
     )
-    from server.routes.reading_plans import _openai_http_error
+    from server.routes.chat import SendMessageRequest
     from server.storage import request_audio_upload, request_profile_photo_upload
 
 
@@ -74,6 +81,7 @@ class OracleDatabaseTests(unittest.TestCase):
     def test_direct_message_user_route_precedes_parameterized_chat_room(self):
         for path, endpoint_name in (
             ("/chat/users", "list_chat_users"),
+            ("/chat/conversations", "list_chat_conversations"),
             ("/chat/reports", "list_chat_reports"),
         ):
             matching_route = next(
@@ -91,6 +99,82 @@ class OracleDatabaseTests(unittest.TestCase):
                 is Match.FULL
             )
             self.assertEqual(matching_route.endpoint.__name__, endpoint_name)
+
+    @patch("server.routes.chat.db_cursor")
+    def test_direct_conversation_list_includes_latest_message_preview(self, db_cursor):
+        cursor = db_cursor.return_value.__enter__.return_value
+        cursor.fetchall.side_effect = [
+            [{
+                "id": 3,
+                "first_name": "Ari",
+                "last_name": "Member",
+                "username": "ari",
+            }],
+            [{
+                "room": "dm:1:3",
+                "user_id": 3,
+                "display_name": "Ari",
+                "content": "See you soon",
+                "created_at": "2026-11-26T09:00:00",
+            }],
+        ]
+
+        response = list_chat_conversations(user_id=1)
+
+        self.assertEqual(response["users"][0]["id"], 3)
+        self.assertEqual(
+            response["users"][0]["lastMessage"]["content"],
+            "See you soon",
+        )
+        self.assertIn("ROW_NUMBER()", cursor.execute.call_args_list[1].args[0])
+
+    @patch("server.routes.chat.insert_returning")
+    @patch("server.routes.chat.db_cursor")
+    def test_direct_message_send_and_receive_use_same_private_room(
+        self, db_cursor, insert_returning,
+    ):
+        cursor = db_cursor.return_value.__enter__.return_value
+        cursor.fetchone.return_value = {"id": 3}
+        insert_returning.return_value = {
+            "id": 12,
+            "room": "dm:1:3",
+            "user_id": 1,
+            "display_name": "Member",
+            "content": "Hello there",
+            "reply_to_id": None,
+            "created_at": "2026-11-26T09:00:00",
+        }
+
+        sent = send_direct_message(
+            3,
+            SendMessageRequest(content=" Hello there ", displayName="Member"),
+            user_id=1,
+        )
+
+        self.assertEqual(sent["message"]["content"], "Hello there")
+        self.assertEqual(sent["message"]["room"], "dm:1:3")
+        insert_returning.assert_called_once()
+
+        cursor.fetchone.return_value = {"id": 3}
+        cursor.fetchall.side_effect = [
+            [{
+                "id": 12,
+                "room": "dm:1:3",
+                "user_id": 1,
+                "display_name": "Member",
+                "content": "Hello there",
+                "reply_to_id": None,
+                "reply_content": None,
+                "reply_display_name": None,
+                "created_at": "2026-11-26T09:00:00",
+            }],
+            [],
+            [],
+        ]
+        received = list_direct_messages(1, user_id=3)
+
+        self.assertEqual(received["messages"][0]["id"], sent["message"]["id"])
+        self.assertEqual(received["messages"][0]["content"], "Hello there")
 
     def test_chat_message_action_lookup_restricts_direct_message_participants(self):
         class MessageCursor:
@@ -146,55 +230,6 @@ class OracleDatabaseTests(unittest.TestCase):
         self.assertTrue(other_user_rows[0]["is_pinned"])
         self.assertFalse(other_user_rows[0]["is_pinned_by_me"])
 
-    def test_chat_ai_uses_server_key_and_returns_mocked_provider_response(self):
-        cursor = unittest.mock.Mock()
-        cursor.fetchone.return_value = {
-            "id": 8,
-            "room": "friends",
-            "user_id": 2,
-            "content": "Please explain this message",
-        }
-        db_context = unittest.mock.MagicMock()
-        db_context.__enter__.return_value = cursor
-        provider_response = unittest.mock.MagicMock()
-        provider_response.__enter__.return_value.read.return_value = json.dumps(
-            {"choices": [{"message": {"content": "Here is an explanation."}}]}
-        ).encode()
-        with (
-            patch("server.routes.chat.db_cursor", return_value=db_context),
-            patch("server.routes.chat.urlopen", return_value=provider_response) as openai_request,
-            patch.dict(os.environ, {"OPENAI_API_KEY": "test-key-not-for-network"}),
-        ):
-            result = ask_ai_about_chat_message(8, user_id=2)
-
-        request = openai_request.call_args.args[0]
-        request_body = json.loads(request.data.decode())
-        self.assertEqual(result, {"answer": "Here is an explanation."})
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-key-not-for-network")
-        self.assertEqual(request_body["messages"][1]["content"], "Please explain this message")
-        openai_request.assert_called_once()
-
-    def test_chat_ai_reports_missing_server_key(self):
-        cursor = unittest.mock.Mock()
-        cursor.fetchone.return_value = {
-            "id": 8,
-            "room": "friends",
-            "user_id": 2,
-            "content": "Please explain this message",
-        }
-        db_context = unittest.mock.MagicMock()
-        db_context.__enter__.return_value = cursor
-        with (
-            patch("server.routes.chat.db_cursor", return_value=db_context),
-            patch("server.routes.chat.urlopen") as openai_request,
-            patch.dict(os.environ, {"OPENAI_API_KEY": ""}),
-        ):
-            with self.assertRaises(HTTPException) as error:
-                ask_ai_about_chat_message(8, user_id=2)
-
-        self.assertEqual(error.exception.status_code, 503)
-        openai_request.assert_not_called()
-
     def test_postgres_storage_returns_database_upload_urls_for_audio_and_photos(self):
         with patch.dict(os.environ, {"STORAGE_BACKEND": "postgres"}):
             audio = request_audio_upload("song.mp3", 100, "audio/mpeg")
@@ -204,6 +239,52 @@ class OracleDatabaseTests(unittest.TestCase):
         self.assertTrue(audio["objectPath"].startswith("/objects/uploads/"))
         self.assertIn("/api/storage/database-uploads/", photo["uploadURL"])
         self.assertTrue(photo["objectPath"].startswith("/objects/uploads/"))
+
+    def test_local_profile_photo_upload_and_read_use_persistent_file_storage(self):
+        image_bytes = b"\x89PNG\r\n\x1a\nprofile-image"
+        object_id = f"{uuid4()}.png"
+
+        def image_request():
+            messages = [{
+                "type": "http.request",
+                "body": image_bytes,
+                "more_body": False,
+            }]
+
+            async def receive():
+                return messages.pop(0)
+
+            return Request(
+                {
+                    "type": "http",
+                    "http_version": "1.1",
+                    "method": "PUT",
+                    "scheme": "http",
+                    "path": "/api/storage/local-photo-uploads",
+                    "query_string": b"",
+                    "headers": [
+                        (b"content-type", b"image/png"),
+                        (b"content-length", str(len(image_bytes)).encode()),
+                    ],
+                    "server": ("testserver", 80),
+                    "client": ("testclient", 123),
+                },
+                receive,
+            )
+
+        with tempfile.TemporaryDirectory() as storage_dir, patch.dict(
+            os.environ,
+            {"STORAGE_BACKEND": "local", "LOCAL_STORAGE_DIR": storage_dir},
+        ):
+            upload = request_profile_photo_upload("photo.png", 100, "image/png")
+            self.assertIn("/api/storage/local-photo-uploads/", upload["uploadURL"])
+            self.assertTrue(upload["objectPath"].endswith(".png"))
+
+            asyncio.run(upload_local_profile_photo(object_id, image_request()))
+            response = serve_storage_object(f"uploads/{object_id}", image_request())
+
+            self.assertEqual(response.media_type, "image/png")
+            self.assertEqual(Path(response.path).read_bytes(), image_bytes)
 
     def test_postgres_storage_initializes_binary_object_table(self):
         cursor = unittest.mock.Mock()
@@ -316,41 +397,6 @@ class OracleDatabaseTests(unittest.TestCase):
         )
         self.assertEqual(parameters["p0"], "reader")
         self.assertIsInstance(parameters["inserted_id"], FakeVariable)
-
-    def test_openai_auth_error_is_actionable_without_echoing_credentials(self):
-        error = HTTPError(
-            "https://api.openai.com/v1/chat/completions",
-            401,
-            "Unauthorized",
-            {},
-            BytesIO(b'{"error":{"message":"Incorrect API key provided","code":"invalid_api_key"}}'),
-        )
-        detail, code = _openai_http_error(error)
-        self.assertIn("OPENAI_API_KEY", detail)
-        self.assertEqual(code, "invalid_api_key")
-        self.assertNotIn("Incorrect API key", detail)
-
-    def test_openai_quota_and_model_errors_are_specific(self):
-        quota_error = HTTPError(
-            "https://api.openai.com/v1/chat/completions",
-            429,
-            "Too Many Requests",
-            {},
-            BytesIO(b'{"error":{"message":"No quota","code":"insufficient_quota"}}'),
-        )
-        quota_detail, quota_code = _openai_http_error(quota_error)
-        self.assertIn("billing and usage", quota_detail)
-        self.assertEqual(quota_code, "insufficient_quota")
-
-        model_error = HTTPError(
-            "https://api.openai.com/v1/chat/completions",
-            404,
-            "Not Found",
-            {},
-            BytesIO(b'{"error":{"message":"Model not found"}}'),
-        )
-        model_detail, _ = _openai_http_error(model_error)
-        self.assertIn("OPENAI_MODEL", model_detail)
 
 
 if __name__ == "__main__":

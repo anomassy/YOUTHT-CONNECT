@@ -14,11 +14,14 @@ router.get("/reading-plans", requireAuth, async (_req, res) => {
   const plans = await db.select().from(readingPlansTable);
   const days = await db.select().from(readingPlanDaysTable);
   return res.json({
-    plans: plans.map((p) => ({
+    plans: plans.map((p: typeof readingPlansTable.$inferSelect) => ({
       ...p,
       days: days
-        .filter((d) => d.planId === p.id)
-        .sort((a, b) => a.dayNumber - b.dayNumber),
+        .filter((d: typeof readingPlanDaysTable.$inferSelect) => d.planId === p.id)
+        .sort((
+          a: typeof readingPlanDaysTable.$inferSelect,
+          b: typeof readingPlanDaysTable.$inferSelect,
+        ) => a.dayNumber - b.dayNumber),
     })),
   });
 });
