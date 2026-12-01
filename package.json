@@ -2,8 +2,9 @@
   "name": "workspace",
   "version": "0.0.0",
   "license": "MIT",
+  "packageManager": "pnpm@12.25.1",
   "scripts": {
-    "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
+    "preinstall": "node scripts/ensure-pnpm.cjs",
     "build": "pnpm run typecheck && pnpm -r --if-present run build",
     "check:expo": "pnpm --filter @workspace/mobile run check:expo && pnpm install --frozen-lockfile --lockfile-only --ignore-scripts",
     "typecheck:libs": "tsc --build",

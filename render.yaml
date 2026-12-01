@@ -1,27 +1,14 @@
 services:
   - type: web
-    name: YOUTHT-CONNECT
+    name: youth-connect
     runtime: docker
     plan: free
-    region: oregon
-    repo: https://github.com/anomassy/YOUTHT-CONNECT
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    preDeployCommand: python artifacts/api-server/predeploy.py
     healthCheckPath: /api/healthz
-    autoDeployTrigger: commit
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: youtht-connect-db
-          property: connectionString
-      - key: ADMIN_PASSWORD
-        sync: true
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
-
-databases:
-  - name: youtht-connect-db
-    databaseName: youth_connect
-    user: youth_connect
-    plan: free
-    region: oregon

@@ -1,9 +1,9 @@
-import { table, serial, text, integer, timestamp } from "./dialect";
+import { pgTable, serial, text, integer, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
 // room: "friends" (real usernames, for making friends) or "anonymous" (aliases)
-export const chatMessagesTable = table("chat_messages", {
+export const chatMessagesTable = pgTable("chat_messages", {
   id: serial("id").primaryKey(),
   room: text("room").notNull(),
   userId: integer("user_id").notNull(),
@@ -12,7 +12,7 @@ export const chatMessagesTable = table("chat_messages", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const questionsTable = table("questions", {
+export const questionsTable = pgTable("questions", {
   id: serial("id").primaryKey(),
   userId: integer("user_id").notNull(),
   ticketCode: text("ticket_code").notNull(),
