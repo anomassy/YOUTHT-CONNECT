@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type NavigationLayout = 'expanded' | 'compact';
 export type FontScale = 'small' | 'standard' | 'large';
+export type CornerStyle = 'rounded' | 'balanced' | 'crisp';
 export type AccentColor =
   | 'navy'
   | 'teal'
@@ -12,8 +13,16 @@ export type AccentColor =
   | 'orange'
   | 'cyan'
   | 'plum'
-  | 'gold';
-export type MusicLayout = 'split' | 'player-first';
+  | 'gold'
+  | 'blue'
+  | 'indigo'
+  | 'lavender'
+  | 'mint'
+  | 'coral'
+  | 'slate'
+  | 'lime'
+  | 'burgundy';
+export type MusicLayout = 'split' | 'player-first' | 'library-first';
 export type ContrastPreference = 'standard' | 'high';
 export type PlaybackSpeed = 0.75 | 1 | 1.25 | 1.5 | 2;
 
@@ -21,6 +30,7 @@ interface AppearanceSettings {
   theme: ThemePreference;
   navigationLayout: NavigationLayout;
   fontScale: FontScale;
+  cornerStyle: CornerStyle;
   accentColor: AccentColor;
   musicLayout: MusicLayout;
   highContrast: boolean;
@@ -41,6 +51,7 @@ const DEFAULT_SETTINGS: AppearanceSettings = {
   theme: 'system',
   navigationLayout: 'expanded',
   fontScale: 'standard',
+  cornerStyle: 'balanced',
   accentColor: 'navy',
   musicLayout: 'split',
   highContrast: false,
@@ -60,6 +71,20 @@ const ACCENT_COLORS: Record<AccentColor, { light: string; dark: string }> = {
   cyan: { light: '190 82% 30%', dark: '190 82% 60%' },
   plum: { light: '291 58% 36%', dark: '291 65% 70%' },
   gold: { light: '37 78% 34%', dark: '43 78% 63%' },
+  blue: { light: '215 78% 40%', dark: '211 85% 68%' },
+  indigo: { light: '238 62% 43%', dark: '237 75% 72%' },
+  lavender: { light: '271 52% 43%', dark: '270 70% 76%' },
+  mint: { light: '161 66% 32%', dark: '158 62% 62%' },
+  coral: { light: '9 76% 42%', dark: '11 82% 68%' },
+  slate: { light: '215 25% 35%', dark: '215 22% 72%' },
+  lime: { light: '85 72% 30%', dark: '84 66% 62%' },
+  burgundy: { light: '340 62% 34%', dark: '340 62% 68%' },
+};
+
+const CORNER_RADII: Record<CornerStyle, string> = {
+  rounded: '0.875rem',
+  balanced: '0.5rem',
+  crisp: '0.25rem',
 };
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -73,8 +98,13 @@ function readSettings(): AppearanceSettings {
       theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : 'system',
       navigationLayout: parsed.navigationLayout === 'compact' ? 'compact' : 'expanded',
       fontScale: parsed.fontScale === 'small' || parsed.fontScale === 'large' ? parsed.fontScale : 'standard',
+      cornerStyle: parsed.cornerStyle === 'rounded' || parsed.cornerStyle === 'crisp'
+        ? parsed.cornerStyle
+        : 'balanced',
       accentColor: parsed.accentColor && parsed.accentColor in ACCENT_COLORS ? parsed.accentColor : 'navy',
-      musicLayout: parsed.musicLayout === 'player-first' ? 'player-first' : 'split',
+      musicLayout: parsed.musicLayout === 'player-first' || parsed.musicLayout === 'library-first'
+        ? parsed.musicLayout
+        : 'split',
       highContrast: parsed.highContrast === true,
       reduceMotion: parsed.reduceMotion === true,
       autoplayNext: parsed.autoplayNext !== false,
@@ -117,6 +147,7 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     root.dataset.navigation = settings.navigationLayout;
     root.dataset.contrast = settings.highContrast ? 'high' : 'standard';
     root.dataset.reduceMotion = String(settings.reduceMotion);
+    root.style.setProperty('--radius', CORNER_RADII[settings.cornerStyle]);
     root.style.fontSize = settings.fontScale === 'small' ? '14px' : settings.fontScale === 'large' ? '18px' : '';
     if (settings.theme === 'system') {
       prefersDark.addEventListener('change', applyTheme);

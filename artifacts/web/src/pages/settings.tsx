@@ -31,6 +31,7 @@ import { useAuth } from "@/context/AuthContext";
 import {
   useSettings,
   type AccentColor,
+  type CornerStyle,
   type FontScale,
   type NavigationLayout,
   type MusicLayout,
@@ -101,6 +102,14 @@ const accentOptions: { value: AccentColor; label: string; swatch: string }[] = [
   { value: "cyan", label: "Cyan", swatch: "#087287" },
   { value: "plum", label: "Plum", swatch: "#85308f" },
   { value: "gold", label: "Gold", swatch: "#9a6813" },
+  { value: "blue", label: "Blue", swatch: "#175db5" },
+  { value: "indigo", label: "Indigo", swatch: "#2a328f" },
+  { value: "lavender", label: "Lavender", swatch: "#7140a6" },
+  { value: "mint", label: "Mint", swatch: "#1c875f" },
+  { value: "coral", label: "Coral", swatch: "#bd3928" },
+  { value: "slate", label: "Slate", swatch: "#435569" },
+  { value: "lime", label: "Lime", swatch: "#55851a" },
+  { value: "burgundy", label: "Burgundy", swatch: "#8d214b" },
 ];
 
 function SettingToggle({
@@ -154,6 +163,7 @@ export default function SettingsPage() {
     navigationLayout,
     musicLayout,
     fontScale,
+    cornerStyle,
     accentColor,
     highContrast,
     reduceMotion,
@@ -257,6 +267,16 @@ export default function SettingsPage() {
                 </div>
               </div>
               <ChoiceGroup
+                label="Interface style"
+                value={cornerStyle}
+                options={[
+                  { value: "rounded" as CornerStyle, label: "Soft corners" },
+                  { value: "balanced" as CornerStyle, label: "Classic" },
+                  { value: "crisp" as CornerStyle, label: "Crisp corners" },
+                ]}
+                onChange={(value) => updateSettings({ cornerStyle: value })}
+              />
+              <ChoiceGroup
                 label="Text size"
                 value={fontScale}
                 options={[
@@ -323,6 +343,11 @@ export default function SettingsPage() {
                     value: "player-first" as MusicLayout,
                     label: "Player first",
                     icon: Music2,
+                  },
+                  {
+                    value: "library-first" as MusicLayout,
+                    label: "Library first",
+                    icon: ListMusic,
                   },
                 ]}
                 onChange={(value) => updateSettings({ musicLayout: value })}

@@ -188,7 +188,13 @@ export default function MusicPage() {
       )}
 
       <div className={cn('grid items-start gap-5', musicLayout === 'split' && 'lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]')}>
-        <section aria-label="Music player" className="flex flex-col rounded-3xl border bg-card p-4 shadow-sm sm:p-5">
+        <section
+          aria-label="Music player"
+          className={cn(
+            'flex flex-col rounded-3xl border bg-card p-4 shadow-sm sm:p-5',
+            musicLayout === 'library-first' && 'order-2',
+          )}
+        >
           <div className="mb-3 flex items-center justify-between">
             <Button
               type="button"
@@ -289,7 +295,13 @@ export default function MusicPage() {
           </div>
         </section>
 
-        <section aria-label="Worship music library" className="flex min-h-[32rem] flex-col rounded-3xl border bg-card p-3 shadow-sm sm:p-4">
+        <section
+          aria-label="Worship music library"
+          className={cn(
+            'flex min-h-[32rem] flex-col rounded-3xl border bg-card p-3 shadow-sm sm:p-4',
+            musicLayout === 'library-first' && 'order-1',
+          )}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3 border-b px-1 pb-3 pt-1">
             <div>
               <h2 className="text-lg font-semibold">Your music</h2>
