@@ -4,6 +4,7 @@ import {
   getGetReadingProgressQueryKey,
   useCompleteReadingDay,
   useGetReadingProgress,
+  useListDevotionals,
   useListReadingPlans,
 } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
@@ -65,6 +66,11 @@ export default function ReadingPlans() {
   const [quarterlyError, setQuarterlyError] = useState('');
   const [openWeek, setOpenWeek] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<QuarterlyDay | null>(null);
+  const {
+    data: devotionalData,
+    isLoading: devotionalLoading,
+    error: devotionalError,
+  } = useListDevotionals();
   const { data: plansData, isLoading: plansLoading, error: plansError } = useListReadingPlans();
   const { data: progressData } = useGetReadingProgress();
   const completeDay = useCompleteReadingDay();
@@ -115,6 +121,7 @@ export default function ReadingPlans() {
     [progressData?.progress],
   );
   const plans = plansData?.plans ?? [];
+  const dailyDevotional = devotionalData?.devotionals?.[0];
 
   const markDayComplete = (dayId: number) => {
     completeDay.mutate(
@@ -142,6 +149,44 @@ export default function ReadingPlans() {
           Explore the Sabbath School quarterly or continue one of your reading plans.
         </p>
       </header>
+
+      <section
+        aria-labelledby="daily-scripture-heading"
+        className="reading-scripture-hero relative isolate flex min-h-80 overflow-hidden rounded-3xl border border-white/15 shadow-xl sm:min-h-96"
+      >
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/75 via-black/50 to-black/10" />
+        <div className="relative z-10 mx-auto w-full max-w-3xl space-y-4 px-5 py-7 text-center text-white sm:px-8 sm:py-10">
+          <h2
+            id="daily-scripture-heading"
+            className="text-xs font-semibold uppercase tracking-[0.2em] text-white/80"
+          >
+            Today&apos;s message
+          </h2>
+          <div aria-live="polite" aria-busy={devotionalLoading}>
+            {devotionalLoading ? (
+              <p className="text-sm text-white/80">Loading today&apos;s verse…</p>
+            ) : devotionalError ? (
+              <p role="alert" className="text-sm text-white">
+                Could not load today&apos;s verse. Please try again later.
+              </p>
+            ) : dailyDevotional?.scriptureText ? (
+              <>
+                <blockquote className="font-serif text-xl leading-relaxed sm:text-2xl md:text-3xl">
+                  “{dailyDevotional.scriptureText}”
+                </blockquote>
+                <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-white/90">
+                  {dailyDevotional.scriptureRef}
+                </p>
+                <p className="mt-2 text-sm text-white/75">{dailyDevotional.title}</p>
+              </>
+            ) : (
+              <p className="text-sm text-white/80">
+                No daily verse has been published yet.
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
 
       <Tabs defaultValue="quarterly" className="space-y-6">
         <TabsList className="grid h-auto w-full max-w-md grid-cols-2 rounded-xl p-1">

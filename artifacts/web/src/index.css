@@ -2,6 +2,39 @@
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
 
+.app-shell-background {
+  background-image:
+    linear-gradient(180deg, hsl(var(--background) / 0.9), hsl(var(--background) / 0.82)),
+    url('/images/open-bible-background.jpg');
+  background-attachment: fixed;
+  background-position: center 45%;
+  background-size: cover;
+}
+
+.dark .app-shell-background {
+  background-image:
+    linear-gradient(180deg, hsl(var(--background) / 0.78), hsl(var(--background) / 0.7)),
+    url('/images/open-bible-background.jpg');
+}
+
+.app-shell-background [class~="bg-card"] {
+  background-color: hsl(var(--card) / 0.86);
+  backdrop-filter: blur(12px);
+}
+
+.reading-scripture-hero {
+  background-image: url('/images/open-bible-background.jpg');
+  background-position: center top;
+  background-size: cover;
+}
+
+@media (max-width: 767px) {
+  .app-shell-background {
+    background-attachment: scroll;
+    background-position: center top;
+  }
+}
+
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {

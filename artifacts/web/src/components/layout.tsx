@@ -9,7 +9,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { currentTrack } = useAppContext();
   return (
     <div className={cn(
-      'min-h-[100dvh] bg-background flex flex-col',
+      'app-shell-background min-h-[100dvh] bg-background flex flex-col',
       navigationLayout === 'compact' && 'md:pl-20',
       navigationLayout === 'expanded' && 'md:pl-64',
     )}>
