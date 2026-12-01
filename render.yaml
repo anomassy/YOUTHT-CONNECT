@@ -1,29 +1,16 @@
 services:
   - type: web
-    name: YOUTHT-CONNECT
-    runtime: docker
+    name: youth-connect
+    runtime: python
     plan: free
-    region: oregon
-    repo: https://github.com/anomassy/YOUTHT-CONNECT
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    buildCommand: pip install -r artifacts/api-server/requirements.txt
+    startCommand: uvicorn server.main:app --app-dir artifacts/api-server --host 0.0.0.0 --port $PORT
+    preDeployCommand: python artifacts/api-server/predeploy.py
     healthCheckPath: /api/healthz
-    autoDeployTrigger: commit
     envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.0
       - key: DATABASE_URL
-        fromDatabase:
-          name: youtht-connect-db
-          property: connectionString
-      - key: STORAGE_BACKEND
-        value: postgres
-      - key: ADMIN_PASSWORD
-        sync: true
+        sync: false
       - key: SESSION_SECRET
         generateValue: true
-
-databases:
-  - name: youtht-connect-db
-    databaseName: youth_connect
-    user: youth_connect
-    plan: free
-    region: oregon

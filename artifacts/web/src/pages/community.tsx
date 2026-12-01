@@ -2,9 +2,13 @@ import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useAppContext } from '@/context/AppContext';
 import { 
+  useListChatMessages,
+  useSendChatMessage,
   useListMyQuestions, 
   useSubmitQuestion,
+  getListChatMessagesQueryKey,
   getListMyQuestionsQueryKey,
+  type ChatRoom as ChatRoomType
 } from '@workspace/api-client-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,56 +16,14 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { CheckSquare, Copy, Flag, Forward, Heart, Info, MessageSquareQuote, Pin, Reply, Send, Sparkles, Star, Trash2, User as UserIcon, UserCircle, Users, X } from 'lucide-react';
+import { Send, User as UserIcon, UserCircle, MessageSquareQuote } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import { useToast } from '@/hooks/use-toast';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 
 export default function Community() {
-  const { user, token, getToken } = useAuth();
+  const { user } = useAuth();
   const { anonAlias } = useAppContext();
   const [activeTab, setActiveTab] = useState('friends');
-  const [directUserId, setDirectUserId] = useState<number | null>(null);
-  const [users, setUsers] = useState<ChatUser[]>([]);
-  const [usersError, setUsersError] = useState('');
-
-  useEffect(() => {
-    if (!token) return;
-    let active = true;
-    const loadUsers = async () => {
-      try {
-        const freshToken = await getToken();
-        if (!freshToken) throw new Error('Your session has expired. Sign in again.');
-        const response = await fetch('/api/chat/users', {
-          headers: { Authorization: `Bearer ${freshToken}` },
-        });
-        const result = await response.json();
-        if (!response.ok) {
-          throw new Error(result.detail || 'Could not load members for direct messages.');
-        }
-        if (active) {
-          setUsers(result.users as ChatUser[]);
-          setUsersError('');
-        }
-      } catch (error) {
-        if (active) {
-          setUsersError(error instanceof Error ? error.message : 'Could not load members.');
-        }
-      }
-    };
-    void loadUsers();
-    return () => { active = false; };
-  }, [getToken, token]);
   
   return (
     <div className="h-[100dvh] md:h-screen flex flex-col md:p-6 max-w-5xl mx-auto pt-safe">
@@ -71,12 +33,9 @@ export default function Community() {
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col min-h-0">
         <div className="px-4 md:px-0 flex-shrink-0">
-          <TabsList className="w-full grid grid-cols-4">
+          <TabsList className="w-full grid grid-cols-3">
             <TabsTrigger value="friends" className="gap-2">
               <UserIcon className="w-4 h-4 hidden sm:block" /> Friends
-            </TabsTrigger>
-            <TabsTrigger value="direct" className="gap-2">
-              <Users className="w-4 h-4 hidden sm:block" /> Direct
             </TabsTrigger>
             <TabsTrigger value="anonymous" className="gap-2">
               <UserCircle className="w-4 h-4 hidden sm:block" /> Anonymous
@@ -89,43 +48,10 @@ export default function Community() {
 
         <div className="flex-1 min-h-0 relative mt-4">
           <TabsContent value="friends" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <ChatRoom room="friends" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} users={users} />
-          </TabsContent>
-          <TabsContent value="direct" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <div className="px-4 pb-3">
-              <label htmlFor="direct-message-user" className="sr-only">Choose a member</label>
-              <select
-                id="direct-message-user"
-                value={directUserId ?? ''}
-                onChange={(event) => setDirectUserId(event.target.value ? Number(event.target.value) : null)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="">Choose a member to message</option>
-                {users.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.firstName} {member.lastName} (@{member.username})
-                  </option>
-                ))}
-              </select>
-              {usersError && <p className="mt-2 text-sm text-destructive">{usersError}</p>}
-            </div>
-            {directUserId ? (
-              <ChatRoom
-                key={`dm-${directUserId}`}
-                room="direct"
-                otherUserId={directUserId}
-                displayName={user?.firstName || 'Friend'}
-                userId={user?.id || 0}
-                users={users}
-              />
-            ) : (
-              <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-                Select a member to start a private conversation.
-              </div>
-            )}
+            <ChatRoom room="friends" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} />
           </TabsContent>
           <TabsContent value="anonymous" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <ChatRoom room="anonymous" displayName={anonAlias} userId={user?.id || 0} users={users} />
+            <ChatRoom room="anonymous" displayName={anonAlias} userId={user?.id || 0} />
           </TabsContent>
           <TabsContent value="pastor" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
             <AskPastor />
@@ -136,301 +62,44 @@ export default function Community() {
   );
 }
 
-type ChatUser = { id: number; firstName: string; lastName: string; username: string };
-type ChatMessage = {
-  id: number;
-  room: string;
-  userId: number;
-  displayName: string;
-  content: string;
-  replyToId: number | null;
-  replyTo: { displayName: string; content: string } | null;
-  createdAt: string;
-  isStarred: boolean;
-  isPinned: boolean;
-  isPinnedByMe: boolean;
-};
-
-function ChatRoom({
-  room,
-  otherUserId,
-  displayName,
-  userId,
-  users,
-}: {
-  room: 'friends' | 'anonymous' | 'direct';
-  otherUserId?: number;
-  displayName: string;
-  userId: number;
-  users: ChatUser[];
-}) {
-  const { token, getToken } = useAuth();
-  const { toast } = useToast();
+function ChatRoom({ room, displayName, userId }: { room: ChatRoomType, displayName: string, userId: number }) {
   const [message, setMessage] = useState('');
-  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const [forwardMessages, setForwardMessages] = useState<ChatMessage[]>([]);
-  const [forwardToUserId, setForwardToUserId] = useState<number | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [selectedMessageId, setSelectedMessageId] = useState<number | null>(null);
-  const [actionsMessageId, setActionsMessageId] = useState<number | null>(null);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedMessageIds, setSelectedMessageIds] = useState<number[]>([]);
-  const [aiAnswer, setAiAnswer] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [isLoading, setIsLoading] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const touchStartX = useRef<number | null>(null);
-  const conversationPath = room === 'direct' ? `/api/chat/dm/${otherUserId}` : `/api/chat/${room}`;
+  const queryClient = useQueryClient();
+
+  const { data, isLoading } = useListChatMessages(room, {
+    query: { queryKey: getListChatMessagesQueryKey(room) },
+  });
+  const sendMsg = useSendChatMessage();
+
+  const messages = (data?.messages || []).filter(m => m.room === room).reverse();
 
   useEffect(() => {
-    if (!token || (room === 'direct' && !otherUserId)) return;
-    let active = true;
-    const loadMessages = async () => {
-      try {
-        const token = await getToken();
-        if (!token) throw new Error('Your session has expired. Sign in again.');
-        const response = await fetch(conversationPath, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.detail || 'Could not load messages.');
-        if (active) {
-          setMessages(result.messages as ChatMessage[]);
-          setLoadError('');
-          setIsLoading(false);
-        }
-      } catch (error) {
-        if (active) {
-          setLoadError(error instanceof Error ? error.message : 'Could not load messages.');
-          setIsLoading(false);
-        }
-      }
-    };
-    setIsLoading(true);
-    void loadMessages();
-    const intervalId = window.setInterval(loadMessages, 5000);
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-    };
-  }, [conversationPath, getToken, otherUserId, room, token]);
-
-  useEffect(() => {
-    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [messages.length]);
-
-  const sendMessage = async (content: string, replyToId: number | null = null, targetUserId = otherUserId) => {
-    const token = await getToken();
-    if (!token) throw new Error('Your session has expired. Sign in again.');
-    if (room === 'direct' && !targetUserId) {
-      throw new Error('Choose a member before sending a direct message.');
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-    const path = room === 'direct' ? `/api/chat/dm/${targetUserId}` : `/api/chat/${room}`;
-    const response = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ content, displayName, replyToId }),
-    });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.detail || 'Could not send message.');
-    if (room === 'direct' && targetUserId === otherUserId) {
-      setMessages((current) => [...current, result.message as ChatMessage]);
-    }
-  };
+  }, [messages]);
 
-  const requestMessageAction = async (
-    messageId: number,
-    action: string,
-    method: 'POST' | 'DELETE' = 'POST',
-    body?: Record<string, unknown>,
-  ) => {
-    const token = await getToken();
-    if (!token) throw new Error('Your session has expired. Sign in again.');
-    const response = await fetch(`/api/chat/messages/${messageId}/${action}`, {
-      method,
-      headers: {
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-        Authorization: `Bearer ${token}`,
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    const result = response.status === 204 ? null : await response.json();
-    if (!response.ok) throw new Error(result?.detail || 'Could not update this message.');
-    return result;
-  };
-
-  const toggleStar = async (msg: ChatMessage) => {
-    try {
-      const result = await requestMessageAction(msg.id, 'star', 'POST', { starred: !msg.isStarred });
-      setMessages((current) => current.map((item) => item.id === msg.id
-        ? { ...item, isStarred: result.isStarred }
-        : item));
-      toast({ description: result.isStarred ? 'Message saved to your stars.' : 'Message removed from your stars.' });
-    } catch (error) {
-      toast({
-        title: 'Could not update starred message',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const pinMessage = async (msg: ChatMessage, visibility: 'me' | 'everyone') => {
-    try {
-      await requestMessageAction(msg.id, 'pin', 'POST', { visibility });
-      setMessages((current) => current.map((item) => item.id === msg.id
-        ? { ...item, isPinned: true, isPinnedByMe: true }
-        : item));
-      toast({ description: visibility === 'everyone' ? 'Pinned for everyone in this conversation.' : 'Pinned just for you.' });
-    } catch (error) {
-      toast({
-        title: 'Could not pin message',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const unpinMessage = async (msg: ChatMessage) => {
-    try {
-      await requestMessageAction(msg.id, 'pin', 'DELETE');
-      setMessages((current) => current.map((item) => item.id === msg.id
-        ? { ...item, isPinnedByMe: false, isPinned: item.isPinned && !item.isPinnedByMe }
-        : item));
-      toast({ description: 'Your pin was removed.' });
-    } catch (error) {
-      toast({
-        title: 'Could not unpin message',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const reportMessage = async (msg: ChatMessage) => {
-    const reason = window.prompt('Tell the moderators why you are reporting this message.');
-    if (!reason?.trim()) return;
-    try {
-      const token = await getToken();
-      if (!token) throw new Error('Your session has expired. Sign in again.');
-      const response = await fetch(`/api/chat/messages/${msg.id}/report`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ reason: reason.trim() }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || 'Could not send this report.');
-      toast({ description: 'Your report was sent to the moderators for review.' });
-    } catch (error) {
-      toast({
-        title: 'Could not report message',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const askAiAboutMessage = async (msg: ChatMessage) => {
-    if (!window.confirm('This message will be sent to OpenAI to generate an explanation. Continue?')) return;
-    try {
-      const result = await requestMessageAction(msg.id, 'ask-ai');
-      setAiAnswer(result.answer);
-    } catch (error) {
-      toast({
-        title: 'Could not ask AI',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const deleteMessages = async (messageIds: number[]) => {
-    const ownedIds = messageIds.filter((id) => messages.some((item) => item.id === id && item.userId === userId));
-    if (!ownedIds.length) {
-      toast({ title: 'No selected messages can be deleted', description: 'You can only delete messages you sent.' });
-      return;
-    }
-    if (!window.confirm(`Delete ${ownedIds.length} message${ownedIds.length === 1 ? '' : 's'}?`)) return;
-    try {
-      const token = await getToken();
-      if (!token) throw new Error('Your session has expired. Sign in again.');
-      for (const id of ownedIds) {
-        const response = await fetch(`/api/chat/messages/${id}`, {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) {
-          const result = await response.json();
-          throw new Error(result.detail || 'Could not delete a selected message.');
-        }
-      }
-      setMessages((current) => current.filter((item) => !ownedIds.includes(item.id)));
-      setSelectedMessageIds([]);
-      setSelectionMode(false);
-      setSelectedMessageId(null);
-      toast({ description: `${ownedIds.length} message${ownedIds.length === 1 ? '' : 's'} deleted.` });
-    } catch (error) {
-      toast({
-        title: 'Could not delete selected messages',
-        description: error instanceof Error ? error.message : 'Some messages may not have been deleted.',
-        variant: 'destructive',
-      });
-    }
-  };
-
-  const toggleMultiSelection = (msg: ChatMessage) => {
-    setSelectedMessageIds((current) => current.includes(msg.id)
-      ? current.filter((id) => id !== msg.id)
-      : [...current, msg.id]);
-  };
-
-  const startForwarding = (selected: ChatMessage[]) => {
-    setForwardMessages(selected);
-    setForwardToUserId(null);
-  };
-
-  const handleSend = async (e: React.FormEvent) => {
+  const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!message.trim()) return;
-    try {
-      await sendMessage(message.trim(), replyTo?.id ?? null);
-      if (room !== 'direct') {
-        const token = await getToken();
-        if (!token) throw new Error('Your session has expired. Sign in again.');
-        const response = await fetch(conversationPath, { headers: { Authorization: `Bearer ${token}` } });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.detail || 'Message sent but refresh failed.');
-        setMessages(result.messages as ChatMessage[]);
+
+    sendMsg.mutate(
+      { room, data: { content: message, displayName } },
+      {
+        onSuccess: () => {
+          setMessage('');
+          queryClient.invalidateQueries({ queryKey: getListChatMessagesQueryKey(room) });
+        }
       }
-      setMessage('');
-      setReplyTo(null);
-    } catch (error) {
-      toast({
-        title: 'Could not send message',
-        description: error instanceof Error ? error.message : 'Please try again.',
-        variant: 'destructive',
-      });
-    }
+    );
   };
 
   return (
     <Card className="flex-1 flex flex-col h-full rounded-none border-x-0 md:rounded-xl md:border-x shadow-none md:shadow-sm overflow-hidden bg-card">
       <div className="flex-1 overflow-y-auto p-4 space-y-4" ref={scrollRef}>
-        {aiAnswer && (
-          <div role="status" className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <p className="font-medium">AI explanation</p>
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Dismiss AI explanation" onClick={() => setAiAnswer('')}>
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            <p className="whitespace-pre-wrap">{aiAnswer}</p>
-          </div>
-        )}
         {isLoading ? (
           <div className="flex justify-center p-4 text-muted-foreground"><div className="animate-spin w-5 h-5 border-2 border-primary border-t-transparent rounded-full"/></div>
-        ) : loadError ? (
-          <p role="alert" className="text-center py-8 text-sm text-destructive">{loadError}</p>
         ) : messages.length === 0 ? (
           <div className="text-center py-12 text-muted-foreground h-full flex items-center justify-center">
             No messages yet. Say hello!
@@ -439,183 +108,28 @@ function ChatRoom({
           messages.map((msg) => {
             const isMe = msg.userId === userId;
             return (
-              <div
-                key={msg.id}
-                className={cn(
-                  "flex flex-col max-w-[85%] rounded-lg transition-colors",
-                  isMe ? "ml-auto items-end" : "mr-auto items-start",
-                  (selectionMode ? selectedMessageIds.includes(msg.id) : selectedMessageId === msg.id) && "ring-2 ring-primary/60 ring-offset-2 ring-offset-background",
-                )}
-                onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }}
-                onTouchEnd={(event) => {
-                  const endX = event.changedTouches[0]?.clientX;
-                  if (touchStartX.current !== null && endX !== undefined && Math.abs(endX - touchStartX.current) > 55) {
-                    setReplyTo(msg);
-                  }
-                  touchStartX.current = null;
-                }}
-              >
+              <div key={msg.id} className={cn("flex flex-col max-w-[80%]", isMe ? "ml-auto items-end" : "mr-auto items-start")}>
                 <span className="text-[10px] text-muted-foreground mb-1 px-1">{msg.displayName}</span>
-                <div
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={selectionMode ? selectedMessageIds.includes(msg.id) : selectedMessageId === msg.id}
-                  aria-label={`${selectionMode ? 'Toggle selection for' : 'Select'} message from ${msg.displayName}`}
-                  onClick={() => {
-                    if (selectionMode) {
-                      toggleMultiSelection(msg);
-                      return;
-                    }
-                    setSelectedMessageId((current) => current === msg.id ? null : msg.id);
-                    setActionsMessageId(null);
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      if (selectionMode) {
-                        toggleMultiSelection(msg);
-                        return;
-                      }
-                      setSelectedMessageId((current) => current === msg.id ? null : msg.id);
-                      setActionsMessageId(null);
-                    }
-                  }}
-                  className={cn(
+                <div className={cn(
                   "px-4 py-2 rounded-2xl text-sm",
                   isMe ? "bg-primary text-primary-foreground rounded-tr-sm" : "bg-muted rounded-tl-sm"
                 )}>
-                  {msg.replyTo && (
-                    <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-80">
-                      <p>{msg.replyTo.displayName}</p>
-                      <p className="line-clamp-2">{msg.replyTo.content}</p>
-                    </div>
-                  )}
                   {msg.content}
                 </div>
-                {(msg.isPinned || msg.isStarred) && (
-                  <div className="mt-1 flex gap-2 px-1 text-muted-foreground" aria-label="Message saved or pinned">
-                    {msg.isPinned && <Pin className="h-3.5 w-3.5" aria-label="Pinned" />}
-                    {msg.isStarred && <Star className="h-3.5 w-3.5 fill-current" aria-label="Starred privately" />}
-                  </div>
-                )}
-                {selectedMessageId === msg.id && (
-                  <DropdownMenu open={actionsMessageId === msg.id} onOpenChange={(open) => setActionsMessageId(open ? msg.id : null)}>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" aria-label="Message information and actions" title="Message information and actions">
-                        <Info className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align={isMe ? 'end' : 'start'}>
-                      <DropdownMenuItem onSelect={() => setReplyTo(msg)}><Reply /> Reply</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => {
-                        void navigator.clipboard.writeText(msg.content)
-                          .then(() => toast({ description: 'Message copied.' }))
-                          .catch(() => toast({ title: 'Could not copy message', description: 'Clipboard access was denied.', variant: 'destructive' }));
-                      }}><Copy /> Copy</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => startForwarding([msg])}><Forward /> Forward</DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuSub>
-                        <DropdownMenuSubTrigger><Pin /> Pin</DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                          <DropdownMenuItem onSelect={() => void pinMessage(msg, 'everyone')}>Pin for everyone</DropdownMenuItem>
-                          <DropdownMenuItem onSelect={() => void pinMessage(msg, 'me')}>Pin for me</DropdownMenuItem>
-                        </DropdownMenuSubContent>
-                      </DropdownMenuSub>
-                      {msg.isPinnedByMe && <DropdownMenuItem onSelect={() => void unpinMessage(msg)}><Pin /> Unpin</DropdownMenuItem>}
-                      <DropdownMenuItem onSelect={() => void askAiAboutMessage(msg)}><Sparkles /> Ask AI</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void toggleStar(msg)}>
-                        {msg.isStarred ? <Heart className="fill-current" /> : <Star />}
-                        {msg.isStarred ? 'Remove star' : 'Star privately'}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => {
-                        setSelectionMode(true);
-                        setSelectedMessageIds([msg.id]);
-                        setSelectedMessageId(null);
-                      }}><CheckSquare /> Select</DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => void reportMessage(msg)}><Flag /> Report</DropdownMenuItem>
-                      {isMe && (
-                        <>
-                          <DropdownMenuSeparator />
-                          <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => void deleteMessages([msg.id])}>
-                            <Trash2 /> Delete
-                          </DropdownMenuItem>
-                        </>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
               </div>
             );
           })
         )}
       </div>
       <div className="p-3 border-t bg-card mt-auto flex-shrink-0">
-        {selectionMode && (
-          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md bg-muted p-2 text-sm">
-            <span className="mr-auto">{selectedMessageIds.length} selected</span>
-            <Button type="button" size="sm" variant="outline" disabled={!selectedMessageIds.length} onClick={() => startForwarding(messages.filter((item) => selectedMessageIds.includes(item.id)))}>
-              <Forward className="mr-1 h-4 w-4" /> Forward
-            </Button>
-            <Button type="button" size="sm" variant="destructive" disabled={!selectedMessageIds.some((id) => messages.some((item) => item.id === id && item.userId === userId))} onClick={() => void deleteMessages(selectedMessageIds)}>
-              <Trash2 className="mr-1 h-4 w-4" /> Delete mine
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => {
-              setSelectionMode(false);
-              setSelectedMessageIds([]);
-            }}>Done</Button>
-          </div>
-        )}
-        {replyTo && (
-          <div className="mb-2 flex items-start justify-between rounded-md bg-muted p-2 text-xs">
-            <div><p className="font-medium">Replying to {replyTo.displayName}</p><p className="line-clamp-1">{replyTo.content}</p></div>
-            <Button type="button" variant="ghost" size="sm" onClick={() => setReplyTo(null)}>Cancel</Button>
-          </div>
-        )}
-        {forwardMessages.length > 0 && (
-          <div className="mb-2 space-y-2 rounded-md bg-muted p-2 text-xs">
-            <p>Forwarding {forwardMessages.length} message{forwardMessages.length === 1 ? '' : 's'}:</p>
-            <p className="line-clamp-2">{forwardMessages.slice(0, 3).map((item) => `${item.displayName}: ${item.content}`).join(' · ')}</p>
-            <div className="flex gap-2">
-              <select
-                aria-label="Forward to member"
-                value={forwardToUserId ?? ''}
-                onChange={(event) => setForwardToUserId(event.target.value ? Number(event.target.value) : null)}
-                className="min-w-0 flex-1 rounded-md border bg-background px-2 py-1"
-              >
-                <option value="">Choose a member</option>
-                {users.map((member) => (
-                  <option key={member.id} value={member.id}>{member.firstName} {member.lastName}</option>
-                ))}
-              </select>
-              <Button type="button" size="sm" disabled={!forwardToUserId} onClick={() => {
-                if (!forwardToUserId) return;
-                const forwarded = forwardMessages.map((item) => `Forwarded from ${item.displayName}: ${item.content}`).join('\n\n');
-                void sendMessage(forwarded, null, forwardToUserId)
-                  .then(() => {
-                    toast({ description: 'Message forwarded.' });
-                    setForwardMessages([]);
-                    setForwardToUserId(null);
-                    setSelectionMode(false);
-                    setSelectedMessageIds([]);
-                  })
-                  .catch((error: unknown) => toast({
-                    title: 'Could not forward message',
-                    description: error instanceof Error ? error.message : 'Please try again.',
-                    variant: 'destructive',
-                  }));
-              }}>Forward</Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setForwardMessages([])}>Cancel</Button>
-            </div>
-          </div>
-        )}
         <form onSubmit={handleSend} className="flex gap-2">
           <Input 
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder={room === 'direct' ? 'Message privately…' : 'Type a message...'}
+            placeholder="Type a message..."
             className="flex-1 bg-muted/50 border-transparent focus-visible:ring-1"
           />
-          <Button type="submit" size="icon" disabled={!message.trim()} className="rounded-full flex-shrink-0">
+          <Button type="submit" size="icon" disabled={!message.trim() || sendMsg.isPending} className="rounded-full flex-shrink-0">
             <Send className="w-4 h-4" />
           </Button>
         </form>

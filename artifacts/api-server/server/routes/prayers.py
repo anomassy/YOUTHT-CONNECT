@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
-from ..database import db_cursor, insert_returning
+from ..database import db_cursor
 from ..auth import require_auth
 
 router = APIRouter()
@@ -47,13 +47,12 @@ def create_prayer(body: CreatePrayerRequest, user_id: int = Depends(require_auth
     if not body.content or not body.content.strip():
         raise HTTPException(400, "Prayer request content is required.")
     with db_cursor(commit=True) as cur:
-        row = dict(insert_returning(
-            cur,
-            "prayer_requests",
+        cur.execute(
             """INSERT INTO prayer_requests (user_id, content, is_anonymous)
-               VALUES (%s, %s, %s)""",
+               VALUES (%s, %s, %s) RETURNING *""",
             (user_id, body.content.strip(), body.isAnonymous),
-        ))
+        )
+        row = dict(cur.fetchone())
     return {"prayer": {
         "id": row["id"],
         "userId": row["user_id"],

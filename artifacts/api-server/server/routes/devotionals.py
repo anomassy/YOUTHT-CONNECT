@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 
-from ..database import db_cursor, insert_returning
+from ..database import db_cursor
 from ..auth import require_auth, require_admin
 
 router = APIRouter()
@@ -28,13 +28,12 @@ def create_devotional(body: CreateDevotionalRequest, user_id: int = Depends(requ
     if not body.title or not body.scriptureRef or not body.scriptureText or not body.body:
         raise HTTPException(400, "Missing required fields.")
     with db_cursor(commit=True) as cur:
-        row = dict(insert_returning(
-            cur,
-            "devotionals",
+        cur.execute(
             """INSERT INTO devotionals (title, scripture_ref, scripture_text, body)
-               VALUES (%s, %s, %s, %s)""",
+               VALUES (%s, %s, %s, %s) RETURNING *""",
             (body.title, body.scriptureRef, body.scriptureText, body.body),
-        ))
+        )
+        row = dict(cur.fetchone())
     return {"devotional": _camel(row)}
 
 
