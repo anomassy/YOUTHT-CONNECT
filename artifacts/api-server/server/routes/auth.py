@@ -59,6 +59,11 @@ class UpdateProfileRequest(BaseModel):
     avatarPath: str | None = None
 
 
+class ChangePasswordRequest(BaseModel):
+    currentPassword: str
+    newPassword: str
+
+
 class ClerkSyncRequest(BaseModel):
     firstName: str
     lastName: str = ""
@@ -241,3 +246,28 @@ def update_me(body: UpdateProfileRequest, user_id: int = Depends(require_auth)):
             user_id,
         )
     return {"user": _public_user(dict(row))}
+
+
+@router.post("/auth/change-password")
+def change_password(body: ChangePasswordRequest, user_id: int = Depends(require_auth)):
+    if AUTH_PROVIDER == "clerk":
+        raise HTTPException(400, "Change your password through your Clerk account.")
+    if len(body.newPassword) < 6:
+        raise HTTPException(400, "New password must be at least 6 characters.")
+    new_password = _password_bytes(body.newPassword)
+
+    with db_cursor() as cur:
+        cur.execute("SELECT password_hash FROM users WHERE id = %s LIMIT 1", (user_id,))
+        row = cur.fetchone()
+    if not row:
+        raise HTTPException(404, "User not found.")
+    if not _verify_password(body.currentPassword, row["password_hash"]):
+        raise HTTPException(400, "Current password is incorrect.")
+
+    password_hash = bcrypt.hashpw(new_password, bcrypt.gensalt()).decode("utf-8")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "UPDATE users SET password_hash = %s WHERE id = %s",
+            (password_hash, user_id),
+        )
+    return {"message": "Password updated successfully."}

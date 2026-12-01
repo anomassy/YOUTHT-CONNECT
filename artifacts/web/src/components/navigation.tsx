@@ -34,8 +34,59 @@ export function Navigation() {
 
   return (
     <>
+      <header className={cn(
+        'sticky top-0 z-40 hidden items-center gap-3 border-b border-sidebar-border bg-sidebar px-3 text-sidebar-foreground',
+        navigationLayout === 'top' ? 'md:flex' : 'md:hidden',
+      )}>
+        <Link href="/" className="flex shrink-0 items-center gap-2 rounded-lg p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-sidebar-primary text-sidebar-primary-foreground">
+            <Church className="size-5" aria-hidden="true" />
+          </span>
+          <span className="hidden lg:block">
+            <span className="block text-sm font-semibold">Youth Connect</span>
+            <span className="block text-[10px] text-sidebar-foreground/60">Faith. Friends. Fellowship.</span>
+          </span>
+        </Link>
+        <nav aria-label="Main navigation" className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-2">
+          {navItems.map((item) => {
+            const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-xs transition-colors lg:text-sm',
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+                )}
+              >
+                <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+        <Link
+          href="/settings"
+          aria-current={location === '/settings' ? 'page' : undefined}
+          aria-label="Settings"
+          className={cn(
+            'inline-flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm transition-colors',
+            location === '/settings'
+              ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+          )}
+        >
+          <Settings className="size-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Settings</span>
+        </Link>
+      </header>
+
       <aside className={cn(
-        'hidden md:flex flex-col fixed inset-y-0 left-0 bg-sidebar text-sidebar-foreground border-r border-sidebar-border z-40 transition-[width] duration-200',
+        'flex-col fixed inset-y-0 left-0 bg-sidebar text-sidebar-foreground border-r border-sidebar-border z-40 transition-[width] duration-200',
+        navigationLayout === 'top' ? 'hidden' : 'hidden md:flex',
         navigationLayout === 'compact' ? 'w-20' : 'w-64',
       )}>
         <div className={cn('flex items-center gap-3 px-5 py-6', navigationLayout === 'compact' && 'justify-center px-3')}>
@@ -52,13 +103,18 @@ export function Navigation() {
           {navItems.map((item) => {
             const isActive = location === item.href || (item.href !== '/' && location.startsWith(item.href));
             return (
-              <Link key={item.href} href={item.href} className={cn(
-                'flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors',
-                navigationLayout === 'compact' && 'justify-center px-2',
-                isActive 
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
-                  : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
-              )}>
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={isActive ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition-colors',
+                  navigationLayout === 'compact' && 'justify-center px-2',
+                  isActive
+                    ? 'bg-sidebar-accent text-sidebar-accent-foreground font-semibold'
+                    : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+                )}
+              >
                 <item.icon className="size-5 shrink-0" aria-hidden="true" />
                 <span className={cn(navigationLayout === 'compact' && 'sr-only')}>{item.label}</span>
               </Link>

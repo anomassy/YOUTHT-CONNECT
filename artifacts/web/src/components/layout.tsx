@@ -8,7 +8,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   const { navigationLayout } = useSettings();
   const { currentTrack } = useAppContext();
   return (
-    <div className={`min-h-[100dvh] bg-background flex flex-col ${navigationLayout === 'compact' ? 'md:pl-20' : 'md:pl-64'}`}>
+    <div className={cn(
+      'min-h-[100dvh] bg-background flex flex-col',
+      navigationLayout === 'compact' && 'md:pl-20',
+      navigationLayout === 'expanded' && 'md:pl-64',
+    )}>
       <Navigation />
       <main className={cn('flex-1 pb-20 md:pb-8', currentTrack && 'pb-36 md:pb-24')}>
         {children}

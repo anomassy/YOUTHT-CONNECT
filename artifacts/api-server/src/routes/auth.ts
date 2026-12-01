@@ -210,4 +210,39 @@ router.patch("/auth/me", requireAuth, async (req: AuthedRequest, res) => {
   return res.json({ user: toPublicUser(user) });
 });
 
+router.post("/auth/change-password", requireAuth, async (req: AuthedRequest, res) => {
+  const { currentPassword, newPassword } = req.body ?? {};
+  if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+    return res.status(400).json({ error: "Current and new passwords are required." });
+  }
+  if (newPassword.length < 6) {
+    return res.status(400).json({ error: "New password must be at least 6 characters." });
+  }
+  if (Buffer.byteLength(newPassword, "utf8") > 72) {
+    return res.status(400).json({ error: "Password must be 72 bytes or fewer." });
+  }
+
+  const [user] = await db
+    .select()
+    .from(usersTable)
+    .where(eq(usersTable.id, req.userId!))
+    .limit(1);
+  if (!user) return res.status(404).json({ error: "User not found." });
+  if (user.clerkId) {
+    return res.status(400).json({
+      error: "Change your password through your Clerk account.",
+    });
+  }
+  if (!(await bcrypt.compare(currentPassword, user.passwordHash))) {
+    return res.status(400).json({ error: "Current password is incorrect." });
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 10);
+  await db
+    .update(usersTable)
+    .set({ passwordHash })
+    .where(eq(usersTable.id, user.id));
+  return res.json({ message: "Password updated successfully." });
+});
+
 export default router;
