@@ -3,10 +3,12 @@ services:
     name: youth-connect
     runtime: docker
     plan: free
+    branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
     preDeployCommand: python artifacts/api-server/predeploy.py
     healthCheckPath: /api/healthz
+    autoDeployTrigger: commit
     envVars:
       - key: DATABASE_URL
         sync: false
