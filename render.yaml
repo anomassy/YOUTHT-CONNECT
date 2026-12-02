@@ -13,6 +13,8 @@ services:
         fromDatabase:
           name: youth-connect-db
           property: connectionString
+      - key: STORAGE_BACKEND
+        value: postgres
       - key: SESSION_SECRET
         generateValue: true
 

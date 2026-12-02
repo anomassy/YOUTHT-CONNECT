@@ -12,10 +12,12 @@ The configured free PostgreSQL plan is for testing, not production. It is limite
 
 The application initializes and verifies its tables when the web service starts. For production use, choose a paid database plan with backups and configure `DATABASE_URL` to the new database's internal connection string in Render.
 
+Render uses `STORAGE_BACKEND=postgres` so uploaded audio and profile photos are stored in the database's `stored_objects` table rather than the ephemeral web-service filesystem. These files count toward the database's storage limit.
+
 ## Render Commands
 
 - Docker build: `Dockerfile` (installs the pnpm workspace, builds the frontend, and installs the API requirements)
-- Database setup: the FastAPI startup hook creates the required tables.
+- Database setup: the FastAPI startup hook creates the required tables, including `stored_objects` for PostgreSQL object storage.
 - Start: the `CMD` in `Dockerfile`
 - Health check: `/api/healthz`
 
@@ -31,6 +33,7 @@ pnpm install --frozen-lockfile
 pnpm --filter @workspace/web build
 python -m pip install -r artifacts/api-server/requirements.txt
 export DATABASE_URL='postgresql://USER:PASSWORD@HOST:PORT/DATABASE'
+export STORAGE_BACKEND=postgres
 export SESSION_SECRET='replace-with-a-long-random-secret'
 python artifacts/api-server/predeploy.py
 uvicorn server.main:app --app-dir artifacts/api-server --host 0.0.0.0 --port 8000
