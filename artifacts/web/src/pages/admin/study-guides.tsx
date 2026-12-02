@@ -19,15 +19,18 @@ type QuarterlyDay = {
   content: string;
 };
 type Quarterly = {
-  id: number;
+  id?: number;
   title: string;
   publication: string;
   quarter: string;
   summary: string;
-  isCurrent: boolean;
-  lessons: Array<{ week: number; days: QuarterlyDay[] }>;
+  isCurrent?: boolean;
+  lessons: Array<{ week: number; days?: QuarterlyDay[] }>;
 };
-type QuarterlyChoice = Pick<Quarterly, 'id' | 'title' | 'quarter' | 'isCurrent'>;
+type QuarterlyChoice = Pick<Quarterly, 'title' | 'quarter'> & {
+  id: number;
+  isCurrent: boolean;
+};
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sabbath'];
 
@@ -98,7 +101,7 @@ export default function AdminStudyGuides() {
   }, [getToken, refreshKey, selectedQuarterlyId]);
 
   const existingDays = useMemo(
-    () => quarterly?.lessons.flatMap((lesson) => lesson.days.map((item) => ({
+    () => quarterly?.lessons.flatMap((lesson) => (lesson.days ?? []).map((item) => ({
       week: lesson.week,
       ...item,
     }))) ?? [],
@@ -286,7 +289,7 @@ export default function AdminStudyGuides() {
                   <CardTitle>Publish daily lessons</CardTitle>
                   <CardDescription className="mt-1">Save a day by week. Re-saving the same day replaces its text.</CardDescription>
                 </div>
-                {quarterly && !quarterly.isCurrent && (
+                {quarterly?.id && !quarterly.isCurrent && (
                   <Button type="button" variant="outline" onClick={() => void setCurrent()} disabled={savingQuarterly}>
                     Set as current
                   </Button>
