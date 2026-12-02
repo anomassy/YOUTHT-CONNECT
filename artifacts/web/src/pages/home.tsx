@@ -20,7 +20,7 @@ import { formatDate } from '@/lib/format';
 const quickLinks = [
   { href: '/prayer', label: 'Prayer room', description: 'Share a request', icon: Heart },
   { href: '/community', label: 'Community', description: 'Chat or ask a mentor', icon: MessageCircle },
-  { href: '/music', label: 'Worship music', description: 'Listen and reflect', icon: Music2 },
+  { href: '/music', label: 'Music', description: 'Listen and reflect', icon: Music2 },
   { href: '/reading-plans', label: 'Study guides', description: 'Grow in the Word', icon: BookOpen },
   { href: '/events', label: 'Youth events', description: 'Find your next gathering', icon: CalendarDays },
 ];
@@ -37,13 +37,13 @@ export default function Home() {
     .slice(0, 2);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 md:space-y-10 md:px-8 md:py-10">
+    <div className="mx-auto max-w-6xl space-y-5 px-3 py-4 sm:px-6 md:space-y-10 md:px-8 md:py-10">
       <header className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-semibold text-primary">
             {new Intl.DateTimeFormat('en-ZW', { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date())}
           </p>
-          <h1 className="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-4xl">
             Welcome back, {user?.firstName || 'friend'}.
           </h1>
           <p className="mt-2 text-muted-foreground">A little space to grow, connect, and find encouragement.</p>
@@ -59,10 +59,10 @@ export default function Home() {
         </div>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_0.9fr]">
+      <div className="grid gap-4 md:gap-5 lg:grid-cols-[1.4fr_0.9fr]">
         <Link
           href="/devotion"
-          className="group relative flex min-h-[19rem] flex-col justify-between overflow-hidden rounded-3xl bg-primary p-6 text-primary-foreground shadow-lg transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:p-8"
+          className="group relative flex min-h-[16rem] flex-col justify-between overflow-hidden rounded-3xl bg-primary p-4 text-primary-foreground shadow-lg transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:min-h-[19rem] sm:p-8"
         >
           <div className="pointer-events-none absolute -right-10 -top-20 size-64 rounded-full border-[36px] border-primary-foreground/5" />
           <div className="pointer-events-none absolute -bottom-28 right-24 size-64 rounded-full border-[1px] border-secondary/30" />
@@ -71,7 +71,7 @@ export default function Home() {
               <Sparkles className="size-3.5" aria-hidden="true" />
               Today&apos;s word
             </span>
-            <h2 className="mt-6 max-w-xl font-serif text-3xl leading-tight sm:text-4xl">
+            <h2 className="mt-4 max-w-xl font-serif text-2xl leading-tight sm:mt-6 sm:text-4xl">
               {todayDevotional?.title || 'Take a moment to reconnect.'}
             </h2>
             {todayDevotional && (
@@ -83,7 +83,7 @@ export default function Home() {
               </>
             )}
           </div>
-          <span className="relative mt-8 inline-flex w-fit items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground transition-colors group-hover:bg-secondary/90">
+          <span className="relative mt-5 inline-flex w-fit items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-sm font-semibold text-secondary-foreground transition-colors group-hover:bg-secondary/90 sm:mt-8">
             Read today&apos;s devotion
             <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
           </span>
@@ -99,7 +99,7 @@ export default function Home() {
               <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
           </CardHeader>
-          <CardContent className="space-y-3">
+          <CardContent className="space-y-2 sm:space-y-3">
             {upcomingEvents?.length ? upcomingEvents.map((event) => (
               <Link
                 key={event.id}
@@ -121,7 +121,7 @@ export default function Home() {
                 </div>
               </Link>
             )) : (
-              <div className="flex min-h-40 flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/20 px-5 text-center">
+              <div className="flex min-h-32 flex-col items-center justify-center rounded-2xl border border-dashed bg-muted/20 px-4 text-center sm:min-h-40 sm:px-5">
                 <CalendarDays className="mb-3 size-8 text-muted-foreground/60" aria-hidden="true" />
                 <p className="font-medium">Nothing on the calendar just yet</p>
                 <p className="mt-1 text-sm text-muted-foreground">Check back for the next youth gathering.</p>
@@ -135,24 +135,24 @@ export default function Home() {
       </div>
 
       <section aria-labelledby="quick-links-heading">
-        <div className="mb-4 flex items-end justify-between gap-4">
+        <div className="mb-3 flex items-end justify-between gap-3 sm:mb-4 sm:gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Your community</p>
-            <h2 id="quick-links-heading" className="mt-1 text-2xl font-semibold tracking-tight">Where would you like to go?</h2>
+            <h2 id="quick-links-heading" className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl">Where would you like to go?</h2>
           </div>
           <div className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
             <Flame className="size-4 text-secondary" aria-hidden="true" />
             <span>{streak} day reading streak</span>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
           {quickLinks.map(({ href, label, description, icon: Icon }) => (
             <Link
               key={href}
               href={href}
-              className="group rounded-2xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
+              className="group rounded-2xl border bg-card p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:p-5"
             >
-              <span className="mb-5 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+              <span className="mb-3 flex size-10 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:mb-5 sm:size-11">
                 <Icon className="size-5" aria-hidden="true" />
               </span>
               <span className="block font-semibold">{label}</span>

@@ -220,7 +220,27 @@ class OracleDatabaseTests(unittest.TestCase):
             "display_name": "Member",
             "content": "hello",
             "created_at": "now",
+            "avatar_path": "/objects/uploads/profile.png",
         })["isStarred"])
+        message = _message_out({
+            **rows[0],
+            "user_id": 1,
+            "display_name": "Member",
+            "content": "hello",
+            "created_at": "now",
+            "avatar_path": "/objects/uploads/profile.png",
+        })
+        self.assertEqual(message["avatarUrl"], "/api/storage/objects/uploads/profile.png")
+        anonymous_message = _message_out({
+            **rows[0],
+            "room": "anonymous",
+            "user_id": 1,
+            "display_name": "Anonymous",
+            "content": "hello",
+            "created_at": "now",
+            "avatar_path": "/objects/uploads/profile.png",
+        })
+        self.assertIsNone(anonymous_message["avatarUrl"])
 
         other_user_rows = [{"id": 8, "room": "friends"}]
         _add_message_metadata(

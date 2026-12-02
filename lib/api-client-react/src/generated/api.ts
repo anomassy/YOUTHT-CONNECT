@@ -525,7 +525,7 @@ export const getUpdateMeUrl = () => {
 
 
 
-  return `/api/auth/profile-photo/request-url`
+  return `/api/auth/me`
 }
 
 /**

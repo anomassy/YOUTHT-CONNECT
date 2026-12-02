@@ -324,6 +324,7 @@ type ChatMessage = {
   userId: number;
   displayName: string;
   username: string | null;
+  avatarUrl: string | null;
   content: string;
   attachments: ChatAttachment[];
   replyToId: number | null;
@@ -999,7 +1000,16 @@ function ChatRoom({
                 }}
               >
                 {room !== 'direct' && (
-                  <span className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
+                  <span className="mb-1 inline-flex items-center gap-1.5 px-2 text-[11px] font-medium text-muted-foreground">
+                    {msg.avatarUrl ? (
+                      <img
+                        src={msg.avatarUrl}
+                        alt=""
+                        className="size-5 rounded-full object-cover"
+                      />
+                    ) : (
+                      <UserCircle className="size-5" aria-hidden="true" />
+                    )}
                     {senderLabel}
                   </span>
                 )}

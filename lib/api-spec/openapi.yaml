@@ -114,6 +114,23 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UserResponse"
+    patch:
+      operationId: updateMe
+      tags: [auth]
+      summary: Update the current user's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserResponse"
 
   /auth/profile-photo/request-url:
     post:
@@ -133,23 +150,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UploadUrlResponse"
-    patch:
-      operationId: updateMe
-      tags: [auth]
-      summary: Update the current user's profile
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateProfileRequest"
-      responses:
-        "200":
-          description: Updated user
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/UserResponse"
 
   /devotionals:
     get:

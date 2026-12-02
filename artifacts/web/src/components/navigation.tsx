@@ -39,7 +39,7 @@ export function Navigation() {
     { href: '/devotion', label: 'Devotion', icon: BookOpen },
     { href: '/prayer', label: 'Prayer', icon: Heart },
     { href: '/community', label: 'Community', icon: MessageCircle },
-    { href: '/music', label: 'Worship music', icon: Music2 },
+    { href: '/music', label: 'Music', icon: Music2 },
     { href: '/events', label: 'Events', icon: CalendarDays },
     { href: '/reading-plans', label: 'Study guides', icon: BookOpen },
     { href: '/more', label: 'More', icon: MoreHorizontal },
@@ -204,7 +204,7 @@ export function Navigation() {
                 )}
               >
                 <item.icon className={cn('mobile-nav-icon size-5', isActive && 'fill-primary/10')} aria-hidden="true" />
-                <span className="mobile-nav-label text-[10px] font-medium leading-none">{item.label}</span>
+                <span className="mobile-nav-label whitespace-nowrap text-[10px] font-medium leading-none">{item.label}</span>
               </Link>
             );
           })}

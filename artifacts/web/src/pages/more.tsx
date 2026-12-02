@@ -1,31 +1,32 @@
 import { Link } from 'wouter';
-import { Music, BookOpen, Calendar, User } from 'lucide-react';
+import { Music, BookOpen, Calendar, Settings, User } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { InstallAppCard } from '@/components/install-app';
 
 export default function More() {
   const links = [
-    { href: '/music', label: 'Worship Music', icon: Music, color: 'text-purple-500', desc: 'Listen to classic hymns' },
+    { href: '/music', label: 'Music', icon: Music, color: 'text-purple-500', desc: 'Listen to classic hymns' },
     { href: '/reading-plans', label: 'Sabbath School Lessons', icon: BookOpen, color: 'text-orange-500', desc: 'Seventh-day Adventist quarterly study' },
     { href: '/events', label: 'Events', icon: Calendar, color: 'text-blue-500', desc: 'Upcoming youth gatherings' },
     { href: '/profile', label: 'My Profile', icon: User, color: 'text-green-500', desc: 'Manage your account' },
+    { href: '/settings', label: 'Settings', icon: Settings, color: 'text-slate-500', desc: 'Personalize your app' },
   ];
 
   return (
-    <div className="p-4 md:p-8 max-w-3xl mx-auto space-y-6">
-      <h1 className="text-3xl font-serif text-primary mb-6">More</h1>
+    <div className="mx-auto max-w-3xl space-y-4 p-3 sm:p-4 md:space-y-6 md:p-8">
+      <h1 className="mb-4 text-2xl font-serif text-primary md:mb-6 md:text-3xl">More</h1>
       <InstallAppCard />
       
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 md:gap-4">
         {links.map((link) => (
           <Link key={link.href} href={link.href}>
             <Card className="hover-elevate cursor-pointer hover:border-primary/30 transition-all group">
-              <CardContent className="p-6 flex items-center gap-4">
-                <div className={`w-12 h-12 rounded-full flex items-center justify-center bg-muted group-hover:bg-background shadow-sm transition-colors`}>
+              <CardContent className="flex items-center gap-3 p-4 md:gap-4 md:p-6">
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-muted shadow-sm transition-colors group-hover:bg-background md:size-12">
                   <link.icon className={`w-6 h-6 ${link.color}`} />
                 </div>
                 <div>
-                  <h3 className="font-semibold text-lg">{link.label}</h3>
+                  <h3 className="text-base font-semibold md:text-lg">{link.label}</h3>
                   <p className="text-sm text-muted-foreground">{link.desc}</p>
                 </div>
               </CardContent>

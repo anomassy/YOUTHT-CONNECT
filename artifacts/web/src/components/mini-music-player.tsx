@@ -29,12 +29,12 @@ export function MiniMusicPlayer() {
         navigationLayout === 'compact' ? 'md:left-20' : 'md:left-64',
       )}
     >
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-3 px-3 sm:px-5">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+      <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-2 sm:h-16 sm:gap-3 sm:px-5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary sm:size-10">
           <Music2 className="size-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0 w-28 sm:w-44">
-          <p className="truncate text-sm font-semibold">{currentTrack.title}</p>
+        <div className="min-w-0 w-24 sm:w-44">
+          <p className="truncate text-xs font-semibold sm:text-sm">{currentTrack.title}</p>
           <p className="truncate text-xs text-muted-foreground">{currentTrack.artist}</p>
         </div>
         <div className="hidden min-w-0 flex-1 items-center gap-2 sm:flex">
@@ -52,20 +52,21 @@ export function MiniMusicPlayer() {
             {formatTime(currentTrack.duration)}
           </span>
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1">
-          <Button type="button" size="icon" variant="ghost" aria-label="Previous song" onClick={playPrev}>
+        <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-1">
+          <Button type="button" size="icon" variant="ghost" className="size-10" aria-label="Previous song" onClick={playPrev}>
             <SkipBack className="size-4" />
           </Button>
           <Button
             type="button"
             size="icon"
             variant="secondary"
+            className="size-10"
             aria-label={isPlaying ? 'Pause song' : 'Play song'}
             onClick={togglePlayPause}
           >
             {isPlaying ? <Pause className="size-4 fill-current" /> : <Play className="size-4 fill-current" />}
           </Button>
-          <Button type="button" size="icon" variant="ghost" aria-label="Next song" onClick={playNext}>
+          <Button type="button" size="icon" variant="ghost" className="size-10" aria-label="Next song" onClick={playNext}>
             <SkipForward className="size-4" />
           </Button>
           <Button asChild type="button" size="sm" variant="ghost" className="hidden sm:inline-flex">

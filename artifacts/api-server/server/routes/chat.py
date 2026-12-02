@@ -290,7 +290,9 @@ def list_messages(room: str, user_id: int = Depends(require_auth)):
                       r.display_name AS reply_display_name,
                       r_user.username AS reply_username,
                       CASE WHEN m.room = 'anonymous' THEN NULL
-                           ELSE sender.username END AS username
+                           ELSE sender.username END AS username,
+                      CASE WHEN m.room = 'anonymous' THEN NULL
+                           ELSE sender.avatar_path END AS avatar_path
                FROM chat_messages m
                LEFT JOIN chat_messages r ON r.id = m.reply_to_id
                LEFT JOIN users sender ON sender.id = m.user_id
@@ -323,10 +325,16 @@ def send_message(room: str, body: SendMessageRequest, user_id: int = Depends(req
             (room, user_id, body.displayName, body.content.strip(), body.replyToId),
         ))
         _link_chat_attachments(cur, row["id"], user_id, attachment_ids)
-        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+        cur.execute(
+            "SELECT username, avatar_path FROM users WHERE id = %s",
+            (user_id,),
+        )
         user_row = cur.fetchone()
         row["username"] = (
             None if room == "anonymous" else user_row["username"] if user_row else None
+        )
+        row["avatar_path"] = (
+            None if room == "anonymous" else user_row["avatar_path"] if user_row else None
         )
         if body.replyToId:
             cur.execute(
@@ -360,6 +368,11 @@ def _message_out(row: dict) -> dict:
         "userId": row["user_id"],
         "displayName": row["display_name"],
         "username": row.get("username"),
+        "avatarUrl": (
+            f"/api/storage{row['avatar_path']}"
+            if row.get("avatar_path") and row["room"] != "anonymous"
+            else None
+        ),
         "content": row["content"],
         "attachments": row.get("attachments", []),
         "replyToId": row.get("reply_to_id"),
