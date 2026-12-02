@@ -160,8 +160,8 @@ def list_chat_reports(user_id: int = Depends(require_admin)):
 def list_chat_conversations(user_id: int = Depends(require_auth)):
     with db_cursor() as cur:
         cur.execute(
-            """SELECT id, first_name, last_name, username FROM users
-               WHERE id != %s ORDER BY first_name, last_name""",
+            """SELECT id, username FROM users
+               WHERE id != %s ORDER BY username""",
             (user_id,),
         )
         users = [dict(row) for row in cur.fetchall()]
@@ -196,8 +196,6 @@ def list_chat_conversations(user_id: int = Depends(require_auth)):
         latest = latest_by_room.get(rooms_by_user[row["id"]])
         conversations.append({
             "id": row["id"],
-            "firstName": row["first_name"],
-            "lastName": row["last_name"],
             "username": row["username"],
             "lastMessage": (
                 {

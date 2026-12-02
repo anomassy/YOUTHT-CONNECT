@@ -106,8 +106,6 @@ class OracleDatabaseTests(unittest.TestCase):
         cursor.fetchall.side_effect = [
             [{
                 "id": 3,
-                "first_name": "Ari",
-                "last_name": "Member",
                 "username": "ari",
             }],
             [{
@@ -122,6 +120,9 @@ class OracleDatabaseTests(unittest.TestCase):
         response = list_chat_conversations(user_id=1)
 
         self.assertEqual(response["users"][0]["id"], 3)
+        self.assertEqual(response["users"][0]["username"], "ari")
+        self.assertNotIn("firstName", response["users"][0])
+        self.assertNotIn("lastName", response["users"][0])
         self.assertEqual(
             response["users"][0]["lastMessage"]["content"],
             "See you soon",

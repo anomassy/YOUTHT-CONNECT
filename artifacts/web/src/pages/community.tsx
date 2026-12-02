@@ -166,7 +166,7 @@ export default function Community() {
   }, [activeTab, getToken, token]);
 
   const filteredUsers = users.filter((member) =>
-    `${member.firstName} ${member.lastName} ${member.username}`
+    member.username
       .toLowerCase()
       .includes(directSearch.trim().toLowerCase()),
   );
@@ -231,7 +231,6 @@ export default function Community() {
                 <div className="min-h-0 flex-1 overflow-y-auto">
                   {filteredUsers.length ? filteredUsers.map((member) => {
                     const active = directUserId === member.id;
-                    const initials = `${member.firstName[0] ?? ''}${member.lastName[0] ?? ''}` || member.username[0] || '?';
                     return (
                       <button
                         key={member.id}
@@ -244,11 +243,11 @@ export default function Community() {
                         )}
                       >
                         <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                          {initials.toUpperCase()}
+                          {member.username[0]?.toUpperCase() ?? '?'}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center justify-between gap-2">
-                            <span className="truncate text-sm font-medium">{member.firstName} {member.lastName}</span>
+                            <span className="truncate text-sm font-medium">@{member.username}</span>
                             {member.lastMessage && (
                               <time className="shrink-0 text-[10px] text-muted-foreground">
                                 {new Date(member.lastMessage.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
@@ -276,7 +275,7 @@ export default function Community() {
                   <ChatRoom
                     key={`dm-${directUserId}`}
                     room="direct"
-                    title={selectedMember ? `${selectedMember.firstName} ${selectedMember.lastName}` : 'Direct message'}
+                    title={selectedMember ? `@${selectedMember.username}` : 'Direct message'}
                     otherUserId={directUserId}
                     displayName={user?.firstName || 'Friend'}
                     userId={user?.id || 0}
@@ -311,8 +310,6 @@ export default function Community() {
 
 type ChatUser = {
   id: number;
-  firstName: string;
-  lastName: string;
   username: string;
   lastMessage: {
     userId: number;
@@ -393,6 +390,11 @@ function ChatRoom({
   const attachmentKey = Array.from(
     new Set(messages.flatMap((item) => item.attachments.map((attachment) => attachment.id))),
   ).join(',');
+  const getSenderLabel = (username: string | null, actualName: string) => {
+    if (room === 'friends') return username ? `@${username}` : '@member';
+    if (room === 'anonymous') return actualName;
+    return '';
+  };
 
   const saveBackground = (nextBackground: ChatBackground) => {
     try {
@@ -978,15 +980,13 @@ function ChatRoom({
         ) : (
           messages.map((msg) => {
             const isMe = msg.userId === userId;
-            const sentOnLeft = room !== 'anonymous';
+            const senderLabel = getSenderLabel(msg.username, msg.displayName);
             return (
               <div
                 key={msg.id}
                 className={cn(
                   "flex max-w-[88%] flex-col rounded-2xl transition-colors sm:max-w-[75%]",
-                  isMe
-                    ? sentOnLeft ? "mr-auto items-start" : "ml-auto items-end"
-                    : sentOnLeft ? "ml-auto items-end" : "mr-auto items-start",
+                  isMe ? "mr-auto items-start" : "ml-auto items-end",
                   (selectionMode ? selectedMessageIds.includes(msg.id) : selectedMessageId === msg.id) && "ring-2 ring-primary/60 ring-offset-2 ring-offset-background",
                 )}
                 onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }}
@@ -998,14 +998,18 @@ function ChatRoom({
                   touchStartX.current = null;
                 }}
               >
-                <span className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
-                  {msg.username ? `@${msg.username}` : msg.displayName}
-                </span>
+                {room !== 'direct' && (
+                  <span className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
+                    {senderLabel}
+                  </span>
+                )}
                 <div
                   role="button"
                   tabIndex={0}
                   aria-pressed={selectionMode ? selectedMessageIds.includes(msg.id) : selectedMessageId === msg.id}
-                  aria-label={`${selectionMode ? 'Toggle selection for' : 'Select'} message from ${msg.displayName}`}
+                  aria-label={room === 'direct'
+                    ? `${selectionMode ? 'Toggle selection for' : 'Select'} message`
+                    : `${selectionMode ? 'Toggle selection for' : 'Select'} message from ${senderLabel}`}
                   onClick={() => {
                     if (selectionMode) {
                       toggleMultiSelection(msg);
@@ -1028,16 +1032,14 @@ function ChatRoom({
                   className={cn(
                   "whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm",
                   isMe
-                    ? room === 'direct'
-                      ? `${sentOnLeft ? 'rounded-tl-sm' : 'rounded-tr-sm'} bg-[#d9fdd3] text-[#111b21] dark:bg-emerald-900 dark:text-emerald-50`
-                      : `${sentOnLeft ? 'rounded-tl-sm' : 'rounded-tr-sm'} bg-primary text-primary-foreground`
-                    : room === 'direct'
-                      ? `${sentOnLeft ? 'rounded-tr-sm' : 'rounded-tl-sm'} border-0 bg-white text-[#111b21] dark:bg-slate-800 dark:text-slate-50`
-                      : `${sentOnLeft ? 'rounded-tr-sm' : 'rounded-tl-sm'} border bg-card`
+                    ? "rounded-tl-sm bg-primary text-primary-foreground"
+                    : "rounded-tr-sm border bg-card"
                 )}>
                   {msg.replyTo && (
                     <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-80">
-                      <p>{msg.replyTo.username ? `@${msg.replyTo.username}` : msg.replyTo.displayName}</p>
+                      {room !== 'direct' && (
+                        <p>{getSenderLabel(msg.replyTo.username, msg.replyTo.displayName)}</p>
+                      )}
                       <p className="line-clamp-2">{msg.replyTo.content}</p>
                     </div>
                   )}
@@ -1090,7 +1092,7 @@ function ChatRoom({
                         <Info className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align={isMe === sentOnLeft ? 'start' : 'end'}>
+                    <DropdownMenuContent align={isMe ? 'start' : 'end'}>
                       <DropdownMenuItem onSelect={() => setReplyTo(msg)}><Reply /> Reply</DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => {
                         void navigator.clipboard.writeText(msg.content)
@@ -1156,14 +1158,17 @@ function ChatRoom({
         )}
         {replyTo && (
           <div className="mb-2 flex items-start justify-between rounded-md bg-muted p-2 text-xs">
-            <div><p className="font-medium">Replying to {replyTo.displayName}</p><p className="line-clamp-1">{replyTo.content}</p></div>
+            <div>
+              <p className="font-medium">Replying to {getSenderLabel(replyTo.username, replyTo.displayName) || 'message'}</p>
+              <p className="line-clamp-1">{replyTo.content}</p>
+            </div>
             <Button type="button" variant="ghost" size="sm" onClick={() => setReplyTo(null)}>Cancel</Button>
           </div>
         )}
         {forwardMessages.length > 0 && (
           <div className="mb-2 space-y-2 rounded-md bg-muted p-2 text-xs">
             <p>Forwarding {forwardMessages.length} message{forwardMessages.length === 1 ? '' : 's'}:</p>
-            <p className="line-clamp-2">{forwardMessages.slice(0, 3).map((item) => `${item.displayName}: ${item.content}`).join(' · ')}</p>
+            <p className="line-clamp-2">{forwardMessages.slice(0, 3).map((item) => `${getSenderLabel(item.username, item.displayName) || 'Message'}: ${item.content}`).join(' · ')}</p>
             <div className="flex gap-2">
               <select
                 aria-label="Forward to member"
@@ -1173,12 +1178,14 @@ function ChatRoom({
               >
                 <option value="">Choose a member</option>
                 {users.map((member) => (
-                  <option key={member.id} value={member.id}>{member.firstName} {member.lastName}</option>
+                  <option key={member.id} value={member.id}>@{member.username}</option>
                 ))}
               </select>
               <Button type="button" size="sm" disabled={!forwardToUserId} onClick={() => {
                 if (!forwardToUserId) return;
-                const forwarded = forwardMessages.map((item) => `Forwarded from ${item.displayName}: ${item.content}`).join('\n\n');
+                const forwarded = forwardMessages.map((item) =>
+                  `Forwarded from ${getSenderLabel(item.username, item.displayName) || 'a direct message'}: ${item.content}`,
+                ).join('\n\n');
                 void sendMessage(forwarded, null, forwardToUserId)
                   .then(() => {
                     toast({ description: 'Message forwarded.' });
