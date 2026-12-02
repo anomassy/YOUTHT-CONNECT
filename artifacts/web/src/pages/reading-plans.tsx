@@ -302,15 +302,24 @@ export default function ReadingPlans() {
                                       ))}
                                     </div>
                                     {selectedDay ? (
-                                      <article className="reading-plan-verse-panel rounded-2xl border p-5 shadow-sm sm:p-7">
-                                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+                                      <article className="reading-plan-verse-panel rounded-2xl border p-5 text-white shadow-sm sm:p-7">
+                                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">
                                           {dayNames[selectedDay.day - 1] ?? `Day ${selectedDay.day}`}
-                                          {selectedDay.scriptureRef ? ` · ${selectedDay.scriptureRef}` : ''}
                                         </p>
-                                        <h3 className="mt-2 font-serif text-2xl">{selectedDay.title}</h3>
-                                        <div className="prose prose-sm mt-5 max-w-none whitespace-pre-wrap leading-7 text-foreground dark:prose-invert">
+                                        <h3 className="mt-2 font-serif text-2xl text-white">{selectedDay.title}</h3>
+                                        <div className="mt-5 whitespace-pre-wrap font-serif text-lg leading-8 text-white sm:text-xl">
                                           {selectedDay.content}
                                         </div>
+                                        {selectedDay.scriptureRef && (
+                                          <>
+                                            <div className="reading-plan-verse-divider" aria-hidden="true">
+                                              <span>✦ ✦ ✦</span>
+                                            </div>
+                                            <p className="text-center text-sm font-semibold uppercase tracking-wide text-white/95">
+                                              {selectedDay.scriptureRef}
+                                            </p>
+                                          </>
+                                        )}
                                       </article>
                                     ) : (
                                       <p className="rounded-xl bg-background p-4 text-sm text-muted-foreground">
