@@ -174,7 +174,10 @@ export default function ReadingPlans() {
                 <blockquote className="font-serif text-xl leading-relaxed sm:text-2xl md:text-3xl">
                   “{dailyDevotional.scriptureText}”
                 </blockquote>
-                <p className="mt-4 text-sm font-semibold uppercase tracking-wide text-white/90">
+                <div className="reading-plan-verse-divider" aria-hidden="true">
+                  <span>✦ ✦ ✦</span>
+                </div>
+                <p className="mt-2 text-sm font-semibold uppercase tracking-wide text-white/90">
                   {dailyDevotional.scriptureRef}
                 </p>
                 <p className="mt-2 text-sm text-white/75">{dailyDevotional.title}</p>

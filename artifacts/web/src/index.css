@@ -24,7 +24,7 @@
 
 .reading-scripture-hero {
   background-image: url('/images/open-bible-background.jpg');
-  background-position: center top;
+  background-position: center 72%;
   background-size: cover;
 }
 
@@ -63,6 +63,10 @@
   .app-shell-background {
     background-attachment: scroll;
     background-position: center top;
+  }
+
+  .reading-scripture-hero {
+    background-position: center bottom;
   }
 
   .reading-plan-verse-panel {
