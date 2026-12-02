@@ -23,13 +23,15 @@ export default function Events() {
   const now = Date.now();
 
   const visibleEvents = useMemo(() => events.filter((event) => {
-    const isPast = new Date(event.startsAt).getTime() < now;
+    const eventEnd = event.endsAt ? new Date(event.endsAt).getTime() : new Date(event.startsAt).getTime();
+    const isPast = eventEnd < now;
     const matchesFilter = filter === 'all' || (filter === 'past' ? isPast : !isPast);
     const query = search.trim().toLocaleLowerCase();
     const matchesSearch = !query
       || event.title.toLocaleLowerCase().includes(query)
       || event.location?.toLocaleLowerCase().includes(query)
-      || event.description?.toLocaleLowerCase().includes(query);
+      || event.description?.toLocaleLowerCase().includes(query)
+      || event.details?.toLocaleLowerCase().includes(query);
     return matchesFilter && matchesSearch;
   }), [events, filter, now, search]);
 
@@ -118,7 +120,14 @@ export default function Events() {
                 <CardContent className="flex-1 space-y-3">
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Clock3 className="size-4 shrink-0 text-primary/70" aria-hidden="true" />
-                    <span>{formatDate(event.startsAt)} · {date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</span>
+                    <span>
+                      {formatDate(event.startsAt)}
+                      {event.endsAt ? ` – ${formatDate(event.endsAt)}` : ''}
+                      {' · '}
+                      {event.timeUnspecified
+                        ? 'Time not specified'
+                        : date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
+                    </span>
                   </div>
                   {event.location && (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -127,6 +136,7 @@ export default function Events() {
                     </div>
                   )}
                   {event.description && <p className="line-clamp-3 text-sm leading-6">{event.description}</p>}
+                  {event.details && <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.details}</p>}
                 </CardContent>
                 <CardFooter className="border-t bg-muted/10 pt-4">
                   <Button

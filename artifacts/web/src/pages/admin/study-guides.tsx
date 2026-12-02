@@ -36,9 +36,41 @@ const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 
 export default function AdminStudyGuides() {
   const queryClient = useQueryClient();
-  const { getToken } = useAuth();
+  const { getToken, isAdminAuthenticated } = useAuth();
   const { toast } = useToast();
-  const { data } = useListReadingPlans();
+  const [plansAuthReady, setPlansAuthReady] = useState(false);
+  const [plansAuthError, setPlansAuthError] = useState('');
+  useEffect(() => {
+    let active = true;
+    setPlansAuthReady(false);
+    setPlansAuthError('');
+    if (!isAdminAuthenticated) {
+      return () => { active = false; };
+    }
+    void getToken().then((token) => {
+      if (!active) return;
+      if (token) setPlansAuthReady(true);
+      else setPlansAuthError('Your administrator session has expired. Sign in again.');
+    }).catch((error: unknown) => {
+      if (active) {
+        setPlansAuthError(error instanceof Error ? error.message : 'Could not verify your administrator session.');
+      }
+    });
+    return () => { active = false; };
+  }, [getToken, isAdminAuthenticated]);
+  const {
+    data,
+    isLoading: plansQueryLoading,
+    isError: plansQueryErrorState,
+    error: plansQueryError,
+  } = useListReadingPlans({
+    query: {
+      queryKey: getListReadingPlansQueryKey(),
+      enabled: isAdminAuthenticated && plansAuthReady,
+    },
+  });
+  const plansLoading = isAdminAuthenticated && !plansAuthReady && !plansAuthError || plansQueryLoading;
+  const plansError = Boolean(plansAuthError) || plansQueryErrorState;
   const create = useCreateReadingPlan();
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -302,9 +334,25 @@ export default function AdminStudyGuides() {
               ) : quarterlyError ? (
                 <p role="alert" className="text-sm text-destructive">{quarterlyError}</p>
               ) : quarterlies.length === 0 ? (
-                <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
-                  Create a quarterly edition before adding daily lessons.
-                </p>
+                <div className="space-y-3 rounded-xl border border-dashed p-5">
+                  {quarterly && (
+                    <div>
+                      <p className="font-semibold">{quarterly.title}</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {quarterly.publication} · {quarterly.quarter}
+                      </p>
+                      {quarterly.summary && (
+                        <p className="mt-2 text-sm text-muted-foreground">{quarterly.summary}</p>
+                      )}
+                      <p className="mt-2 text-sm text-muted-foreground">
+                        Built-in {quarterly.lessons.length}-week schedule · read-only
+                      </p>
+                    </div>
+                  )}
+                  <p className="text-sm text-muted-foreground">
+                    Create a quarterly edition to publish and manage editable daily lessons.
+                  </p>
+                </div>
               ) : (
                 <>
                   <label className="block max-w-sm space-y-1.5 text-sm font-medium">
@@ -404,7 +452,13 @@ export default function AdminStudyGuides() {
           </Card>
           <section className="space-y-3">
             <h2 className="text-xl font-semibold">Existing reading plans</h2>
-            {data?.plans?.length ? data.plans.map((plan) => (
+            {plansLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Loading reading plans…</p>
+            ) : plansError ? (
+              <p role="alert" className="py-6 text-sm text-destructive">
+                {plansAuthError || (plansQueryError instanceof Error ? plansQueryError.message : 'Could not load reading plans.')}
+              </p>
+            ) : data?.plans?.length ? data.plans.map((plan) => (
               <Card key={plan.id}><CardContent className="p-4">
                 <p className="font-semibold">{plan.title}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
@@ -412,7 +466,7 @@ export default function AdminStudyGuides() {
                   {plan.description ? ` · ${plan.description}` : ''}
                 </p>
               </CardContent></Card>
-            )) : <p className="py-6 text-sm text-muted-foreground">No reading plans yet.</p>}
+            )) : <p className="py-6 text-sm text-muted-foreground">No reading plans have been created yet.</p>}
           </section>
         </TabsContent>
       </Tabs>

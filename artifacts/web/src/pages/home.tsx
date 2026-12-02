@@ -33,7 +33,7 @@ export default function Home() {
 
   const todayDevotional = devotionsData?.devotionals?.[0];
   const upcomingEvents = eventsData?.events
-    ?.filter((event) => new Date(event.startsAt) >= new Date())
+    ?.filter((event) => new Date(event.endsAt ?? event.startsAt).getTime() >= Date.now())
     .slice(0, 2);
 
   return (
@@ -111,6 +111,11 @@ export default function Home() {
                   <span className="inline-flex items-center gap-1.5">
                     <Clock3 className="size-3.5" aria-hidden="true" />
                     {formatDate(event.startsAt)}
+                    {event.endsAt ? ` – ${formatDate(event.endsAt)}` : ''}
+                    {' · '}
+                    {event.timeUnspecified
+                      ? 'Time not specified'
+                      : new Date(event.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}
                   </span>
                   {event.location && (
                     <span className="inline-flex items-center gap-1.5">

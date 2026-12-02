@@ -11,4 +11,8 @@ export interface CreateEventRequest {
   description?: string;
   location?: string;
   startsAt: Date;
+  endsAt?: Date | null;
+  timeUnspecified?: boolean;
+  /** @maxLength 4000 */
+  details?: string;
 }

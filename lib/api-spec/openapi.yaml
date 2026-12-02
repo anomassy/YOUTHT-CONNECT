@@ -609,6 +609,8 @@ components:
           type: string
         lastName:
           type: string
+        username:
+          type: string
         bio:
           type: string
         avatarPath:
@@ -875,12 +877,20 @@ components:
         startsAt:
           type: string
           format: date-time
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+        timeUnspecified:
+          type: boolean
+        details:
+          type: string
         createdAt:
           type: string
           format: date-time
         isRsvped:
           type: boolean
-      required: [id, title, startsAt, createdAt, isRsvped]
+      required: [id, title, startsAt, endsAt, timeUnspecified, details, createdAt, isRsvped]
 
     EventsResponse:
       type: object
@@ -903,6 +913,15 @@ components:
         startsAt:
           type: string
           format: date-time
+        endsAt:
+          type: string
+          format: date-time
+          nullable: true
+        timeUnspecified:
+          type: boolean
+        details:
+          type: string
+          maxLength: 4000
       required: [title, startsAt]
 
     RsvpToggleResult:

@@ -11,7 +11,7 @@ from ..bible_plan import (
 )
 from ..quarterly import CURRENT_QUARTERLY
 from ..database import db_cursor, insert_returning
-from ..auth import require_auth, require_admin
+from ..auth import require_auth, require_auth_or_admin, require_admin
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -141,7 +141,7 @@ def _todays_reading(user_id: int) -> dict:
 
 
 @router.get("/reading-plans")
-def list_reading_plans(user_id: int = Depends(require_auth)):
+def list_reading_plans(user_id: int = Depends(require_auth_or_admin)):
     with db_cursor() as cur:
         cur.execute(
             "SELECT * FROM reading_plans WHERE title != %s",
@@ -180,7 +180,7 @@ def get_daily_reading(user_id: int = Depends(require_auth)):
 
 @router.get("/reading-plans/quarterly")
 def get_quarterly_reading(
-    user_id: int = Depends(require_auth),
+    user_id: int = Depends(require_auth_or_admin),
     edition_id: int | None = None,
 ):
     with db_cursor() as cur:

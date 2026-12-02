@@ -112,6 +112,7 @@ def _oracle_ddl(ddl: str) -> str:
     )
     ddl = re.sub(r"\bBOOLEAN\b", "CHAR(1)", ddl, flags=re.IGNORECASE)
     ddl = re.sub(r"DEFAULT\s+TRUE\b", "DEFAULT 'Y'", ddl, flags=re.IGNORECASE)
+    ddl = re.sub(r"DEFAULT\s+FALSE\b", "DEFAULT 'N'", ddl, flags=re.IGNORECASE)
     return re.sub(
         r"DEFAULT\s+NOW\(\)",
         "DEFAULT CURRENT_TIMESTAMP",
@@ -335,6 +336,9 @@ def create_tables():
         description TEXT DEFAULT '',
         location TEXT DEFAULT '',
         starts_at TIMESTAMP NOT NULL,
+        ends_at TIMESTAMP NULL,
+        time_unspecified BOOLEAN DEFAULT FALSE NOT NULL,
+        details TEXT,
         created_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
 
@@ -447,6 +451,9 @@ def create_tables():
                 ("reading_plans", "start_date", "DATE"),
                 ("users", "avatar_path", "VARCHAR2(4000)"),
                 ("chat_messages", "reply_to_id", "INTEGER"),
+                ("events", "ends_at", "TIMESTAMP"),
+                ("events", "time_unspecified", "CHAR(1) DEFAULT 'N' NOT NULL"),
+                ("events", "details", "VARCHAR2(4000)"),
             )
             for table, column, definition in columns:
                 cur.execute(
@@ -475,6 +482,17 @@ def create_tables():
             cur.execute("SHOW COLUMNS FROM chat_messages LIKE 'reply_to_id'")
             if not cur.fetchone():
                 cur.execute("ALTER TABLE chat_messages ADD COLUMN reply_to_id INTEGER NULL")
+            cur.execute("SHOW COLUMNS FROM events LIKE 'ends_at'")
+            if not cur.fetchone():
+                cur.execute("ALTER TABLE events ADD COLUMN ends_at TIMESTAMP NULL")
+            cur.execute("SHOW COLUMNS FROM events LIKE 'time_unspecified'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE events ADD COLUMN time_unspecified BOOLEAN DEFAULT FALSE NOT NULL"
+                )
+            cur.execute("SHOW COLUMNS FROM events LIKE 'details'")
+            if not cur.fetchone():
+                cur.execute("ALTER TABLE events ADD COLUMN details TEXT NULL")
         else:
             cur.execute(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_id VARCHAR(255) UNIQUE"
@@ -487,4 +505,14 @@ def create_tables():
             )
             cur.execute(
                 "ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER"
+            )
+            cur.execute(
+                "ALTER TABLE events ADD COLUMN IF NOT EXISTS ends_at TIMESTAMP NULL"
+            )
+            cur.execute(
+                """ALTER TABLE events ADD COLUMN IF NOT EXISTS
+                   time_unspecified BOOLEAN DEFAULT FALSE NOT NULL"""
+            )
+            cur.execute(
+                "ALTER TABLE events ADD COLUMN IF NOT EXISTS details TEXT"
             )

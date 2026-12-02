@@ -138,6 +138,20 @@ def require_auth(
     return int(payload.get("userId") or 0)
 
 
+def require_auth_or_admin(
+    credentials: HTTPAuthorizationCredentials = Security(bearer_scheme),
+) -> int:
+    if not credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing authorization token",
+        )
+    payload = verify_token_payload(credentials.credentials)
+    if payload and payload.get("isAdmin") and payload.get("userId") in (None, 0):
+        return 0
+    return require_auth(credentials)
+
+
 def require_admin(
     credentials: HTTPAuthorizationCredentials = Security(bearer_scheme),
 ) -> int:

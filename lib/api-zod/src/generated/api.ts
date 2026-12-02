@@ -117,6 +117,7 @@ export const RequestProfilePhotoUploadUrlResponse = zod.object({
 export const UpdateMeBody = zod.object({
   "firstName": zod.string().optional(),
   "lastName": zod.string().optional(),
+  "username": zod.string().optional(),
   "bio": zod.string().optional(),
   "avatarPath": zod.string().optional().describe('Uploaded profile photo object path, or an empty string to remove it')
 })
@@ -388,6 +389,9 @@ export const ListEventsResponse = zod.object({
   "description": zod.string().optional(),
   "location": zod.string().optional(),
   "startsAt": zod.coerce.date(),
+  "endsAt": zod.coerce.date().nullable(),
+  "timeUnspecified": zod.boolean(),
+  "details": zod.string(),
   "createdAt": zod.coerce.date(),
   "isRsvped": zod.boolean()
 }))
@@ -397,11 +401,16 @@ export const ListEventsResponse = zod.object({
 /**
  * @summary Create an event (admin)
  */
+export const createEventBodyDetailsMax = 4000;
+
 export const CreateEventBody = zod.object({
   "title": zod.string(),
   "description": zod.string().optional(),
   "location": zod.string().optional(),
-  "startsAt": zod.coerce.date()
+  "startsAt": zod.coerce.date(),
+  "endsAt": zod.coerce.date().nullish(),
+  "timeUnspecified": zod.boolean().optional(),
+  "details": zod.string().max(createEventBodyDetailsMax).optional()
 })
 
 export const CreateEventResponse = zod.void()

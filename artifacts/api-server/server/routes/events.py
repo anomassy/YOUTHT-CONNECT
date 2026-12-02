@@ -1,9 +1,9 @@
 from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from datetime import datetime
 
-from ..database import db_cursor
-from ..auth import require_auth, require_admin
+from ..database import db_cursor, insert_returning
+from ..auth import require_auth, require_auth_or_admin, require_admin
 
 router = APIRouter()
 
@@ -13,10 +13,24 @@ class CreateEventRequest(BaseModel):
     description: str = ""
     location: str = ""
     startsAt: str  # ISO datetime string
+    endsAt: str | None = None
+    timeUnspecified: bool = False
+    details: str = Field(default="", max_length=4000)
+
+
+def _event_datetime(value: str, field_name: str) -> datetime:
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise HTTPException(400, f"Invalid {field_name} date format.") from exc
+
+
+def _event_boolean(value) -> bool:
+    return value in (True, "Y", "y", 1)
 
 
 @router.get("/events")
-def list_events(user_id: int = Depends(require_auth)):
+def list_events(user_id: int = Depends(require_auth_or_admin)):
     with db_cursor() as cur:
         cur.execute("SELECT * FROM events ORDER BY starts_at ASC")
         rows = [dict(r) for r in cur.fetchall()]
@@ -32,6 +46,9 @@ def list_events(user_id: int = Depends(require_auth)):
             "description": r["description"],
             "location": r["location"],
             "startsAt": r["starts_at"],
+            "endsAt": r.get("ends_at"),
+            "timeUnspecified": _event_boolean(r.get("time_unspecified", False)),
+            "details": r.get("details") or "",
             "createdAt": r["created_at"],
             "isRsvped": r["id"] in rsvp_ids,
         })
@@ -40,25 +57,40 @@ def list_events(user_id: int = Depends(require_auth)):
 
 @router.post("/events", status_code=201)
 def create_event(body: CreateEventRequest, user_id: int = Depends(require_admin)):
-    if not body.title or not body.startsAt:
+    title = body.title.strip()
+    if not title or not body.startsAt:
         raise HTTPException(400, "Title and start date are required.")
-    try:
-        starts_at = datetime.fromisoformat(body.startsAt.replace("Z", "+00:00"))
-    except ValueError:
-        raise HTTPException(400, "Invalid startsAt date format.")
+    starts_at = _event_datetime(body.startsAt, "startsAt")
+    ends_at = _event_datetime(body.endsAt, "endsAt") if body.endsAt else None
+    if ends_at and ends_at.date() <= starts_at.date():
+        raise HTTPException(400, "The event end date must be after the start date.")
     with db_cursor(commit=True) as cur:
-        cur.execute(
-            """INSERT INTO events (title, description, location, starts_at)
-               VALUES (%s, %s, %s, %s) RETURNING *""",
-            (body.title, body.description, body.location, starts_at),
-        )
-        row = dict(cur.fetchone())
+        row = dict(insert_returning(
+            cur,
+            "events",
+            """INSERT INTO events
+               (title, description, location, starts_at, ends_at,
+                time_unspecified, details)
+               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+            (
+                title,
+                body.description.strip(),
+                body.location.strip(),
+                starts_at,
+                ends_at,
+                body.timeUnspecified,
+                body.details.strip(),
+            ),
+        ))
     return {"event": {
         "id": row["id"],
         "title": row["title"],
         "description": row["description"],
         "location": row["location"],
         "startsAt": row["starts_at"],
+        "endsAt": row.get("ends_at"),
+        "timeUnspecified": _event_boolean(row.get("time_unspecified", False)),
+        "details": row.get("details") or "",
         "createdAt": row["created_at"],
     }}
 

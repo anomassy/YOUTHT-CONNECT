@@ -328,6 +328,12 @@ class OracleDatabaseTests(unittest.TestCase):
         self.assertIn("CREATE TABLE IF NOT EXISTS chat_message_stars", statements)
         self.assertIn("CREATE TABLE IF NOT EXISTS chat_message_pins", statements)
         self.assertIn("CREATE TABLE IF NOT EXISTS chat_message_reports", statements)
+        self.assertIn("ALTER TABLE events ADD COLUMN IF NOT EXISTS ends_at TIMESTAMP NULL", statements)
+        self.assertIn(
+            "time_unspecified BOOLEAN DEFAULT FALSE NOT NULL",
+            statements,
+        )
+        self.assertIn("ALTER TABLE events ADD COLUMN IF NOT EXISTS details TEXT", statements)
 
     def test_postgres_object_responses_support_audio_byte_ranges(self):
         response = _database_object_response(b"0123456789", "audio/mpeg", "bytes=3-6")
@@ -374,6 +380,8 @@ class OracleDatabaseTests(unittest.TestCase):
                 id SERIAL PRIMARY KEY,
                 content TEXT NOT NULL,
                 completed BOOLEAN DEFAULT TRUE NOT NULL,
+                time_unspecified BOOLEAN DEFAULT FALSE NOT NULL,
+                details TEXT,
                 created_at TIMESTAMP DEFAULT NOW() NOT NULL
             )"""
         )
@@ -388,6 +396,8 @@ class OracleDatabaseTests(unittest.TestCase):
             )"""
         ))
         self.assertIn("completed CHAR(1) DEFAULT 'Y' NOT NULL", ddl)
+        self.assertIn("time_unspecified CHAR(1) DEFAULT 'N' NOT NULL", ddl)
+        self.assertIn("details VARCHAR2(4000)", ddl)
         self.assertIn("created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP", ddl)
         self.assertNotIn("IF NOT EXISTS", ddl)
 

@@ -12,6 +12,9 @@ export interface EventItem {
   description?: string;
   location?: string;
   startsAt: Date;
+  endsAt: Date | null;
+  timeUnspecified: boolean;
+  details: string;
   createdAt: Date;
   isRsvped: boolean;
 }

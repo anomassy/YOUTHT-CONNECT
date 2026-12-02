@@ -174,6 +174,9 @@ export interface EventItem {
   description?: string;
   location?: string;
   startsAt: string;
+  endsAt: string | null;
+  timeUnspecified: boolean;
+  details: string;
   createdAt: string;
   isRsvped: boolean;
 }
@@ -187,6 +190,10 @@ export interface CreateEventRequest {
   description?: string;
   location?: string;
   startsAt: string;
+  endsAt?: string | null;
+  timeUnspecified?: boolean;
+  /** @maxLength 4000 */
+  details?: string;
 }
 
 export interface RsvpToggleResult {
