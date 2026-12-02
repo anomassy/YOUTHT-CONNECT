@@ -1,4 +1,4 @@
-const CACHE_NAME = 'youth-connect-shell-v1';
+const CACHE_NAME = 'youth-connect-shell-v2';
 const APP_SHELL = [
   new URL('./', self.registration.scope).href,
   new URL('./index.html', self.registration.scope).href,
@@ -52,7 +52,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (['script', 'style', 'image', 'font'].includes(request.destination)) {
+  if (request.destination === 'image') {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(CACHE_NAME);
+        try {
+          const response = await fetch(request);
+          if (response.ok && response.type === 'basic') {
+            await cache.put(request, response.clone());
+          }
+          return response;
+        } catch (error) {
+          const cachedResponse = await cache.match(request);
+          if (cachedResponse) return cachedResponse;
+          throw error;
+        }
+      })(),
+    );
+    return;
+  }
+
+  if (['script', 'style', 'font'].includes(request.destination)) {
     event.respondWith(
       caches.match(request).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
