@@ -3,6 +3,7 @@ from pydantic import BaseModel
 import bcrypt
 import hmac
 import os
+import re
 
 from ..database import db_cursor, insert_returning, update_returning
 from ..auth import AUTH_PROVIDER, clerk_identity, sign_token, require_auth
@@ -55,6 +56,7 @@ class ProfilePhotoUploadRequest(BaseModel):
 class UpdateProfileRequest(BaseModel):
     firstName: str | None = None
     lastName: str | None = None
+    username: str | None = None
     bio: str | None = None
     avatarPath: str | None = None
 
@@ -225,7 +227,26 @@ def update_me(body: UpdateProfileRequest, user_id: int = Depends(require_auth)):
     if body.lastName is not None:
         updates["last_name"] = body.lastName.strip()
     if body.bio is not None:
-        updates["bio"] = body.bio
+        bio = body.bio.strip()
+        if len(bio) > 500:
+            raise HTTPException(400, "About must be 500 characters or fewer.")
+        updates["bio"] = bio
+    if body.username is not None:
+        username = body.username.strip().lower()
+        if not re.fullmatch(r"[a-z0-9_]{3,30}", username):
+            raise HTTPException(
+                400,
+                "Username must be 3-30 characters using letters, numbers, or underscores.",
+            )
+        with db_cursor() as cur:
+            cur.execute(
+                """SELECT id FROM users
+                   WHERE LOWER(username) = %s AND id != %s LIMIT 1""",
+                (username, user_id),
+            )
+            if cur.fetchone():
+                raise HTTPException(409, "That username is already in use.")
+        updates["username"] = username
     if body.avatarPath is not None:
         if body.avatarPath and not body.avatarPath.startswith("/objects/uploads/"):
             raise HTTPException(400, "A valid uploaded profile photo is required.")

@@ -12,6 +12,28 @@ from fastapi import HTTPException
 SIDECAR_ENDPOINT = "http://127.0.0.1:1106"
 MAX_AUDIO_SIZE = 100 * 1024 * 1024
 MAX_PROFILE_PHOTO_SIZE = 10 * 1024 * 1024
+MAX_CHAT_ATTACHMENT_SIZE = 25 * 1024 * 1024
+CHAT_ATTACHMENT_CONTENT_TYPES = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.ms-excel",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/csv",
+    "text/plain",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "audio/aac",
+    "audio/mp4",
+    "audio/mpeg",
+    "audio/ogg",
+    "audio/wav",
+    "audio/webm",
+    "audio/x-wav",
+}
 ALLOWED_AUDIO_EXTENSIONS = {
     ".aac",
     ".aif",
@@ -280,6 +302,94 @@ def get_database_object(object_id: str) -> tuple[bytes, str]:
     if not row:
         raise HTTPException(404, "Stored file not found.")
     return bytes(row["file_data"]), row["content_type"]
+
+
+def local_chat_attachment_path(object_id: str) -> Path:
+    try:
+        UUID(object_id)
+    except ValueError as exc:
+        raise HTTPException(404, "Chat attachment not found.") from exc
+    if Path(object_id).name != object_id:
+        raise HTTPException(404, "Chat attachment not found.")
+    return local_audio_directory() / f"chat-{object_id}"
+
+
+def save_chat_attachment_object(
+    object_id: str, content_type: str, content: bytes
+) -> None:
+    if uses_database_object_storage():
+        save_database_object(object_id, content_type, content)
+        return
+    if uses_local_audio_storage():
+        path = local_chat_attachment_path(object_id)
+        if path.exists():
+            raise HTTPException(409, "This chat attachment has already been uploaded.")
+        path.write_bytes(content)
+        return
+
+    bucket_name, private_prefix = _storage_location()
+    signed_url = _sign_object_url(
+        bucket_name, f"{private_prefix}/uploads/{object_id}", "PUT", 900
+    )
+    request = Request(
+        signed_url,
+        data=content,
+        headers={"Content-Type": content_type},
+        method="PUT",
+    )
+    try:
+        with urlopen(request, timeout=60):
+            return
+    except (HTTPError, URLError, TimeoutError) as exc:
+        raise HTTPException(502, "Could not store the chat attachment.") from exc
+
+
+def read_chat_attachment_object(
+    object_id: str, content_type: str
+) -> tuple[bytes, str]:
+    if uses_database_object_storage():
+        return get_database_object(object_id)
+    if uses_local_audio_storage():
+        path = local_chat_attachment_path(object_id)
+        if not path.is_file():
+            raise HTTPException(404, "Chat attachment not found.")
+        return path.read_bytes(), content_type
+
+    bucket_name, private_prefix = _storage_location()
+    signed_url = _sign_object_url(
+        bucket_name, f"{private_prefix}/uploads/{object_id}", "GET", 3600
+    )
+    try:
+        with urlopen(signed_url, timeout=60) as response:
+            return response.read(), response.headers.get_content_type()
+    except HTTPError as exc:
+        if exc.code == 404:
+            raise HTTPException(404, "Chat attachment not found.") from exc
+        raise HTTPException(502, "Could not retrieve the chat attachment.") from exc
+    except (URLError, TimeoutError) as exc:
+        raise HTTPException(502, "Could not retrieve the chat attachment.") from exc
+
+
+def delete_chat_attachment_object(object_id: str) -> None:
+    if uses_database_object_storage():
+        delete_database_object(f"/objects/uploads/{object_id}")
+        return
+    if uses_local_audio_storage():
+        path = local_chat_attachment_path(object_id)
+        if path.exists():
+            path.unlink()
+        return
+
+    bucket_name, private_prefix = _storage_location()
+    signed_url = _sign_object_url(
+        bucket_name, f"{private_prefix}/uploads/{object_id}", "DELETE", 900
+    )
+    request = Request(signed_url, method="DELETE")
+    try:
+        with urlopen(request, timeout=30):
+            return
+    except (HTTPError, URLError, TimeoutError) as exc:
+        raise HTTPException(502, "Could not delete the chat attachment.") from exc
 
 
 def delete_database_object(object_path: str) -> None:

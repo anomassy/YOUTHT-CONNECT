@@ -12,7 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ArrowLeft, CheckSquare, Copy, Flag, Forward, Heart, ImagePlus, Info, LockKeyhole, MessageCircle, MessageSquareQuote, Palette, Pin, Reply, Search, Send, Star, Trash2, User as UserIcon, UserCircle, Users } from 'lucide-react';
+import { ArrowLeft, Camera, CheckSquare, Copy, FileText, Flag, Forward, Heart, ImagePlus, Info, LockKeyhole, MessageCircle, MessageSquareQuote, Mic, Palette, Paperclip, Pin, Reply, Search, Send, Square, Star, Trash2, User as UserIcon, UserCircle, Users, X } from 'lucide-react';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
@@ -36,6 +36,29 @@ type ChatBackground = {
 const CHAT_BACKGROUND_STORAGE_KEY = 'yc_chat_background';
 const MAX_BACKGROUND_IMAGE_SIZE = 8 * 1024 * 1024;
 const MAX_STORED_BACKGROUND_LENGTH = 2_000_000;
+const MAX_CHAT_ATTACHMENT_SIZE = 25 * 1024 * 1024;
+const MAX_CHAT_ATTACHMENTS = 5;
+const CHAT_ATTACHMENT_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.ms-excel',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/csv',
+  'text/plain',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'audio/aac',
+  'audio/mp4',
+  'audio/mpeg',
+  'audio/ogg',
+  'audio/wav',
+  'audio/webm',
+  'audio/x-wav',
+]);
 
 const CHAT_BACKGROUND_PRESETS = [
   { id: 'sand', label: 'Sand', background: 'linear-gradient(135deg, #f8f3eb, #e8dfd3)' },
@@ -164,7 +187,7 @@ export default function Community() {
         <div className="flex-shrink-0 px-3 md:px-0">
           <TabsList className="grid h-auto w-full grid-cols-4 rounded-2xl bg-muted/70 p-1">
             <TabsTrigger value="friends" className="gap-2 rounded-xl py-2">
-              <UserIcon className="size-4" /> <span>Friends</span>
+              <UserIcon className="size-4" />               <span>Group chat</span>
             </TabsTrigger>
             <TabsTrigger value="direct" className="gap-2 rounded-xl py-2">
               <Users className="size-4" /> <span>Direct</span>
@@ -180,7 +203,7 @@ export default function Community() {
 
         <div className="relative mt-3 min-h-0 flex-1">
           <TabsContent value="friends" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
-            <ChatRoom room="friends" title="Friends chat" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} users={users} background={chatBackground} onBackgroundChange={setChatBackground} />
+            <ChatRoom room="friends" title="Group chat" displayName={user?.firstName || 'Friend'} userId={user?.id || 0} users={users} background={chatBackground} onBackgroundChange={setChatBackground} />
           </TabsContent>
           <TabsContent value="direct" className="absolute inset-0 mt-0 data-[state=active]:flex flex-col">
             <div className="grid min-h-0 flex-1 grid-rows-1 overflow-hidden border-y bg-card md:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] md:rounded-2xl md:border">
@@ -303,13 +326,22 @@ type ChatMessage = {
   room: string;
   userId: number;
   displayName: string;
+  username: string | null;
   content: string;
+  attachments: ChatAttachment[];
   replyToId: number | null;
-  replyTo: { displayName: string; content: string } | null;
+  replyTo: { displayName: string; username: string | null; content: string } | null;
   createdAt: string;
   isStarred: boolean;
   isPinned: boolean;
   isPinnedByMe: boolean;
+};
+type ChatAttachment = {
+  id: number;
+  fileName: string;
+  contentType: string;
+  fileSize: number;
+  url: string;
 };
 
 function ChatRoom({
@@ -347,10 +379,20 @@ function ChatRoom({
   const [loadError, setLoadError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
   const touchStartX = useRef<number | null>(null);
   const backgroundInputRef = useRef<HTMLInputElement>(null);
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordingStreamRef = useRef<MediaStream | null>(null);
   const conversationPath = room === 'direct' ? `/api/chat/dm/${otherUserId}` : `/api/chat/${room}`;
+  const attachmentKey = Array.from(
+    new Set(messages.flatMap((item) => item.attachments.map((attachment) => attachment.id))),
+  ).join(',');
 
   const saveBackground = (nextBackground: ChatBackground) => {
     try {
@@ -418,6 +460,167 @@ function ChatRoom({
   };
 
   useEffect(() => {
+    let active = true;
+    const objectUrls: string[] = [];
+    setAttachmentUrls({});
+    if (!attachmentKey) return () => {};
+
+    const loadAttachmentUrls = async () => {
+      try {
+        const freshToken = await getToken();
+        if (!freshToken) throw new Error('Your session has expired. Sign in again.');
+        const ids = attachmentKey.split(',').map(Number);
+        const results = await Promise.allSettled(ids.map(async (id) => {
+          const response = await fetch(`/api/chat/attachments/${id}`, {
+            headers: { Authorization: `Bearer ${freshToken}` },
+          });
+          if (!response.ok) throw new Error(`Could not load attachment ${id}.`);
+          const url = URL.createObjectURL(await response.blob());
+          objectUrls.push(url);
+          return [id, url] as const;
+        }));
+        const loaded = results.flatMap((result) =>
+          result.status === 'fulfilled' ? [result.value] : [],
+        );
+        if (!active) {
+          objectUrls.forEach((url) => URL.revokeObjectURL(url));
+          return;
+        }
+        setAttachmentUrls(Object.fromEntries(loaded));
+        if (results.some((result) => result.status === 'rejected')) {
+          throw new Error('Some attachments could not be loaded.');
+        }
+      } catch (error) {
+        if (active) {
+          toast({
+            title: 'Could not load attachments',
+            description: error instanceof Error ? error.message : 'Please try again.',
+            variant: 'destructive',
+          });
+        }
+      }
+    };
+    void loadAttachmentUrls();
+
+    return () => {
+      active = false;
+      objectUrls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, [attachmentKey, getToken, toast, token]);
+
+  useEffect(() => () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') {
+      recorder.onstop = null;
+      recorder.stop();
+    }
+    recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const addFiles = (files: File[]) => {
+    const validFiles: File[] = [];
+    files.forEach((file) => {
+      const contentType = file.type.split(';', 1)[0].trim().toLowerCase();
+      if (!CHAT_ATTACHMENT_TYPES.has(contentType)) {
+        toast({
+          title: 'Unsupported attachment',
+          description: `${file.name} is not a supported file type.`,
+          variant: 'destructive',
+        });
+      } else if (file.size === 0 || file.size > MAX_CHAT_ATTACHMENT_SIZE) {
+        toast({
+          title: 'Attachment size is not supported',
+          description: 'Choose a non-empty file of 25 MB or smaller.',
+          variant: 'destructive',
+        });
+      } else {
+        validFiles.push(file);
+      }
+    });
+
+    if (selectedFiles.length + validFiles.length > MAX_CHAT_ATTACHMENTS) {
+      toast({
+        title: 'Too many attachments',
+        description: `Attach no more than ${MAX_CHAT_ATTACHMENTS} files per message.`,
+        variant: 'destructive',
+      });
+    }
+    setSelectedFiles((current) => [...current, ...validFiles].slice(0, MAX_CHAT_ATTACHMENTS));
+  };
+
+  const uploadChatAttachment = async (file: File) => {
+    const freshToken = await getToken();
+    if (!freshToken) throw new Error('Your session has expired. Sign in again.');
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch('/api/chat/attachments', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${freshToken}` },
+      body: formData,
+    });
+    const result = await response.json().catch(() => ({
+      detail: 'Could not upload this attachment.',
+    }));
+    if (!response.ok) throw new Error(result.detail || 'Could not upload this attachment.');
+    return (result.attachment as ChatAttachment).id;
+  };
+
+  const deletePendingAttachment = async (attachmentId: number) => {
+    const freshToken = await getToken();
+    if (!freshToken) throw new Error('Your session has expired. Sign in again.');
+    const response = await fetch(`/api/chat/attachments/${attachmentId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${freshToken}` },
+    });
+    if (!response.ok) throw new Error(`Could not clean up attachment ${attachmentId}.`);
+  };
+
+  const startVoiceRecording = async () => {
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+        throw new Error('Audio recording is not supported by this browser.');
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      recordingStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data.size) chunks.push(event.data);
+      };
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        recordingStreamRef.current = null;
+        mediaRecorderRef.current = null;
+        setIsRecording(false);
+        const mimeType = recorder.mimeType || chunks[0]?.type || 'audio/webm';
+        const extension = mimeType.startsWith('audio/mp4') ? 'm4a'
+          : mimeType.startsWith('audio/mpeg') ? 'mp3'
+            : mimeType.startsWith('audio/wav') ? 'wav'
+              : 'webm';
+        addFiles([new File(chunks, `voice-message.${extension}`, { type: mimeType })]);
+      };
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecording(true);
+    } catch (error) {
+      recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordingStreamRef.current = null;
+      mediaRecorderRef.current = null;
+      setIsRecording(false);
+      toast({
+        title: 'Could not start recording',
+        description: error instanceof Error ? error.message : 'Allow microphone access and try again.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    const recorder = mediaRecorderRef.current;
+    if (recorder && recorder.state !== 'inactive') recorder.stop();
+  };
+
+  useEffect(() => {
     if (!token || (room === 'direct' && !otherUserId)) return;
     let active = true;
     const loadMessages = async () => {
@@ -458,7 +661,12 @@ function ChatRoom({
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages.length]);
 
-  const sendMessage = async (content: string, replyToId: number | null = null, targetUserId = otherUserId) => {
+  const sendMessage = async (
+    content: string,
+    replyToId: number | null = null,
+    targetUserId = otherUserId,
+    attachmentIds: number[] = [],
+  ) => {
     const token = await getToken();
     if (!token) throw new Error('Your session has expired. Sign in again.');
     if (room === 'direct' && !targetUserId) {
@@ -468,7 +676,7 @@ function ChatRoom({
     const response = await fetch(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ content, displayName, replyToId }),
+      body: JSON.stringify({ content, displayName, replyToId, attachments: attachmentIds }),
     });
     const result = await response.json().catch(() => ({
       detail: response.status === 404
@@ -634,13 +842,25 @@ function ChatRoom({
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim()) return;
+    if (!message.trim() && selectedFiles.length === 0) return;
     setIsSending(true);
+    const uploadedAttachmentIds: number[] = [];
     try {
-      await sendMessage(message.trim(), replyTo?.id ?? null);
+      for (const file of selectedFiles) {
+        uploadedAttachmentIds.push(await uploadChatAttachment(file));
+      }
+      await sendMessage(message.trim(), replyTo?.id ?? null, otherUserId, uploadedAttachmentIds);
       setMessage('');
+      setSelectedFiles([]);
       setReplyTo(null);
     } catch (error) {
+      for (const attachmentId of uploadedAttachmentIds) {
+        try {
+          await deletePendingAttachment(attachmentId);
+        } catch (cleanupError) {
+          console.error('Could not clean up an unlinked chat attachment.', cleanupError);
+        }
+      }
       toast({
         title: 'Could not send message',
         description: error instanceof Error ? error.message : 'Please try again.',
@@ -758,12 +978,15 @@ function ChatRoom({
         ) : (
           messages.map((msg) => {
             const isMe = msg.userId === userId;
+            const sentOnLeft = room !== 'anonymous';
             return (
               <div
                 key={msg.id}
                 className={cn(
                   "flex max-w-[88%] flex-col rounded-2xl transition-colors sm:max-w-[75%]",
-                  isMe ? "ml-auto items-end" : "mr-auto items-start",
+                  isMe
+                    ? sentOnLeft ? "mr-auto items-start" : "ml-auto items-end"
+                    : sentOnLeft ? "ml-auto items-end" : "mr-auto items-start",
                   (selectionMode ? selectedMessageIds.includes(msg.id) : selectedMessageId === msg.id) && "ring-2 ring-primary/60 ring-offset-2 ring-offset-background",
                 )}
                 onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }}
@@ -775,7 +998,9 @@ function ChatRoom({
                   touchStartX.current = null;
                 }}
               >
-                {(!isMe || room !== 'direct') && <span className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">{msg.displayName}</span>}
+                <span className="mb-1 px-2 text-[11px] font-medium text-muted-foreground">
+                  {msg.username ? `@${msg.username}` : msg.displayName}
+                </span>
                 <div
                   role="button"
                   tabIndex={0}
@@ -804,19 +1029,48 @@ function ChatRoom({
                   "whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm",
                   isMe
                     ? room === 'direct'
-                      ? "rounded-tr-sm bg-[#d9fdd3] text-[#111b21] dark:bg-emerald-900 dark:text-emerald-50"
-                      : "rounded-tr-sm bg-primary text-primary-foreground"
+                      ? `${sentOnLeft ? 'rounded-tl-sm' : 'rounded-tr-sm'} bg-[#d9fdd3] text-[#111b21] dark:bg-emerald-900 dark:text-emerald-50`
+                      : `${sentOnLeft ? 'rounded-tl-sm' : 'rounded-tr-sm'} bg-primary text-primary-foreground`
                     : room === 'direct'
-                      ? "rounded-tl-sm border-0 bg-white text-[#111b21] dark:bg-slate-800 dark:text-slate-50"
-                      : "rounded-tl-sm border bg-card"
+                      ? `${sentOnLeft ? 'rounded-tr-sm' : 'rounded-tl-sm'} border-0 bg-white text-[#111b21] dark:bg-slate-800 dark:text-slate-50`
+                      : `${sentOnLeft ? 'rounded-tr-sm' : 'rounded-tl-sm'} border bg-card`
                 )}>
                   {msg.replyTo && (
                     <div className="mb-2 border-l-2 border-current/40 pl-2 text-xs opacity-80">
-                      <p>{msg.replyTo.displayName}</p>
+                      <p>{msg.replyTo.username ? `@${msg.replyTo.username}` : msg.replyTo.displayName}</p>
                       <p className="line-clamp-2">{msg.replyTo.content}</p>
                     </div>
                   )}
-                  {msg.content}
+                  {msg.content && <p>{msg.content}</p>}
+                  {msg.attachments.map((attachment) => {
+                    const url = attachmentUrls[attachment.id];
+                    if (attachment.contentType.startsWith('image/')) {
+                      return url ? (
+                        <img
+                          key={attachment.id}
+                          src={url}
+                          alt={attachment.fileName}
+                          className="mt-2 max-h-64 max-w-full rounded-lg object-contain"
+                        />
+                      ) : <p key={attachment.id} className="mt-2 text-xs">Loading {attachment.fileName}...</p>;
+                    }
+                    if (attachment.contentType.startsWith('audio/')) {
+                      return url ? (
+                        <audio key={attachment.id} controls src={url} className="mt-2 max-w-full" />
+                      ) : <p key={attachment.id} className="mt-2 text-xs">Loading {attachment.fileName}...</p>;
+                    }
+                    return (
+                      <a
+                        key={attachment.id}
+                        href={url}
+                        download={attachment.fileName}
+                        className="mt-2 flex items-center gap-2 rounded-lg bg-background/70 p-2 text-xs underline-offset-2 hover:underline"
+                      >
+                        <FileText className="size-4 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 break-all">{attachment.fileName}</span>
+                      </a>
+                    );
+                  })}
                 </div>
                 <time dateTime={msg.createdAt} className="mt-1 px-2 text-[10px] text-muted-foreground">
                   {Number.isNaN(new Date(msg.createdAt).getTime())
@@ -836,7 +1090,7 @@ function ChatRoom({
                         <Info className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align={isMe ? 'end' : 'start'}>
+                    <DropdownMenuContent align={isMe === sentOnLeft ? 'start' : 'end'}>
                       <DropdownMenuItem onSelect={() => setReplyTo(msg)}><Reply /> Reply</DropdownMenuItem>
                       <DropdownMenuItem onSelect={() => {
                         void navigator.clipboard.writeText(msg.content)
@@ -943,15 +1197,99 @@ function ChatRoom({
             </div>
           </div>
         )}
+        {selectedFiles.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-2" aria-label="Selected attachments">
+            {selectedFiles.map((file, index) => (
+              <span key={`${file.name}-${index}`} className="inline-flex max-w-full items-center gap-2 rounded-full bg-muted px-3 py-1.5 text-xs">
+                <FileText className="size-3.5 shrink-0" aria-hidden="true" />
+                <span className="max-w-48 truncate">{file.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${file.name}`}
+                  onClick={() => setSelectedFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))}
+                  className="rounded-full p-0.5 hover:bg-background"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <input
+          ref={attachmentInputRef}
+          type="file"
+          multiple
+          accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,image/jpeg,image/png,image/webp,audio/aac,audio/mp4,audio/mpeg,audio/ogg,audio/wav,audio/webm,audio/x-wav"
+          className="sr-only"
+          aria-label="Choose attachments"
+          onChange={(event) => {
+            addFiles(Array.from(event.target.files ?? []));
+            event.target.value = '';
+          }}
+        />
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="sr-only"
+          aria-label="Take or choose a photo"
+          onChange={(event) => {
+            addFiles(Array.from(event.target.files ?? []));
+            event.target.value = '';
+          }}
+        />
         <form onSubmit={handleSend} className="flex items-center gap-2">
-          <Input 
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 shrink-0 rounded-full"
+            aria-label="Attach a document, image, or audio file"
+            title="Attach a file"
+            onClick={() => attachmentInputRef.current?.click()}
+            disabled={isSending || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
+          >
+            <Paperclip className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-10 shrink-0 rounded-full"
+            aria-label="Take a photo"
+            title="Take a photo"
+            onClick={() => cameraInputRef.current?.click()}
+            disabled={isSending || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
+          >
+            <Camera className="size-4" aria-hidden="true" />
+          </Button>
+          <Button
+            type="button"
+            variant={isRecording ? 'destructive' : 'ghost'}
+            size="icon"
+            className="size-10 shrink-0 rounded-full"
+            aria-label={isRecording ? 'Stop audio recording' : 'Record an audio message'}
+            title={isRecording ? 'Stop recording' : 'Record audio'}
+            onClick={isRecording ? stopVoiceRecording : () => void startVoiceRecording()}
+            disabled={isSending || (!isRecording && selectedFiles.length >= MAX_CHAT_ATTACHMENTS)}
+          >
+            {isRecording ? <Square className="size-4 fill-current" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
+          </Button>
+          <Input
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder={room === 'direct' ? 'Message privately…' : 'Type a message...'}
+            placeholder={room === 'direct' ? 'Message privately...' : 'Type a message...'}
             aria-label="Write a message"
-            className="h-11 flex-1 rounded-full border-transparent bg-muted/60 px-4 focus-visible:ring-1"
+            className="h-11 min-w-0 flex-1 rounded-full border-transparent bg-muted/60 px-4 focus-visible:ring-1"
           />
-          <Button type="submit" size="icon" aria-label="Send message" disabled={!message.trim() || isSending} className="size-11 flex-shrink-0 rounded-full shadow-sm">
+          <Button
+            type="submit"
+            size="icon"
+            aria-label="Send message"
+            disabled={(!message.trim() && selectedFiles.length === 0) || isSending || isRecording}
+            className="size-11 flex-shrink-0 rounded-full shadow-sm"
+          >
             <Send className="size-4" />
           </Button>
         </form>

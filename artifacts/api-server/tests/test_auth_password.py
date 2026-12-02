@@ -69,5 +69,70 @@ class ChangePasswordTests(unittest.TestCase):
         self.update_cursor.execute.assert_not_called()
 
 
+class UpdateProfileTests(unittest.TestCase):
+    def setUp(self):
+        self.select_cursor = Mock()
+        self.update_cursor = Mock()
+        self.select_cursor.fetchone.return_value = None
+        self.update_cursor.fetchone.return_value = {
+            "id": 42,
+            "first_name": "Ari",
+            "last_name": "Example",
+            "username": "new_member",
+            "email": "ari@example.com",
+            "bio": "Hello there",
+            "created_at": "2026-01-01",
+            "avatar_path": "",
+        }
+        self.db_cursor = patch.object(
+            auth_routes,
+            "db_cursor",
+            side_effect=lambda commit=False: cursor_scope(
+                self.update_cursor if commit else self.select_cursor
+            ),
+        )
+        self.db_cursor.start()
+
+    def tearDown(self):
+        self.db_cursor.stop()
+
+    def test_profile_update_normalizes_username_and_trims_about(self):
+        response = auth_routes.update_me(
+            auth_routes.UpdateProfileRequest(
+                username=" New_Member ",
+                bio=" Hello there ",
+            ),
+            user_id=42,
+        )
+
+        self.assertEqual(response["user"]["username"], "new_member")
+        self.assertEqual(response["user"]["bio"], "Hello there")
+        self.assertEqual(
+            self.update_cursor.execute.call_args_list[0].args[1],
+            ("Hello there", "new_member", 42),
+        )
+
+    def test_profile_update_rejects_invalid_username(self):
+        with self.assertRaises(HTTPException) as error:
+            auth_routes.update_me(
+                auth_routes.UpdateProfileRequest(username="ab"),
+                user_id=42,
+            )
+
+        self.assertEqual(error.exception.status_code, 400)
+        self.update_cursor.execute.assert_not_called()
+
+    def test_profile_update_rejects_username_owned_by_another_user(self):
+        self.select_cursor.fetchone.return_value = {"id": 7}
+        with self.assertRaises(HTTPException) as error:
+            auth_routes.update_me(
+                auth_routes.UpdateProfileRequest(username="taken_name"),
+                user_id=42,
+            )
+
+        self.assertEqual(error.exception.status_code, 409)
+        self.update_cursor.execute.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

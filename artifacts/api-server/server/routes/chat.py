@@ -1,19 +1,84 @@
 import random
+import re
+from urllib.parse import quote
+from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, Depends, File, UploadFile
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from ..database import db_cursor, insert_returning, update_returning
 from ..auth import require_auth, require_admin
+from ..storage import (
+    CHAT_ATTACHMENT_CONTENT_TYPES,
+    MAX_CHAT_ATTACHMENT_SIZE,
+    delete_chat_attachment_object,
+    read_chat_attachment_object,
+    save_chat_attachment_object,
+)
 router = APIRouter()
 
 VALID_ROOMS = {"friends", "anonymous"}
+MAX_CHAT_ATTACHMENTS = 5
 
 
 class SendMessageRequest(BaseModel):
-    content: str
+    content: str = ""
     displayName: str
     replyToId: int | None = None
+    attachments: list[int] = Field(default_factory=list)
+
+
+def _attachment_out(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "fileName": row["file_name"],
+        "contentType": row["content_type"],
+        "fileSize": row["file_size"],
+        "url": f"/api/chat/attachments/{row['id']}",
+    }
+
+
+def _add_chat_attachments(cur, rows: list[dict]) -> None:
+    message_ids = [row["id"] for row in rows]
+    if not message_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(message_ids))
+    cur.execute(
+        f"""SELECT id, message_id, file_name, content_type, file_size
+            FROM chat_attachments WHERE message_id IN ({placeholders})
+            ORDER BY id""",
+        tuple(message_ids),
+    )
+    attachments_by_message: dict[int, list[dict]] = {}
+    for attachment in cur.fetchall():
+        attachments_by_message.setdefault(attachment["message_id"], []).append(
+            _attachment_out(dict(attachment))
+        )
+    for row in rows:
+        row["attachments"] = attachments_by_message.get(row["id"], [])
+
+
+def _validate_attachment_ids(attachment_ids: list[int]) -> list[int]:
+    if len(attachment_ids) > MAX_CHAT_ATTACHMENTS:
+        raise HTTPException(400, f"Attach no more than {MAX_CHAT_ATTACHMENTS} files.")
+    if len(attachment_ids) != len(set(attachment_ids)):
+        raise HTTPException(400, "An attachment can only be added once.")
+    return attachment_ids
+
+
+def _link_chat_attachments(cur, message_id: int, user_id: int, attachment_ids: list[int]) -> None:
+    if not attachment_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(attachment_ids))
+    cur.execute(
+        f"""UPDATE chat_attachments SET message_id = %s
+            WHERE uploaded_by = %s AND message_id IS NULL
+              AND id IN ({placeholders})""",
+        (message_id, user_id, *attachment_ids),
+    )
+    if cur.rowcount != len(attachment_ids):
+        raise HTTPException(400, "One or more attachments are unavailable.")
 
 
 class SubmitQuestionRequest(BaseModel):
@@ -156,6 +221,67 @@ def list_chat_conversations(user_id: int = Depends(require_auth)):
     return {"users": conversations}
 
 
+@router.post("/chat/attachments", status_code=201)
+async def upload_chat_attachment(
+    file: UploadFile = File(...),
+    user_id: int = Depends(require_auth),
+):
+    content_type = (file.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type not in CHAT_ATTACHMENT_CONTENT_TYPES:
+        raise HTTPException(400, "This file type cannot be attached.")
+    file_name = (file.filename or "attachment").replace("\\", "/").rsplit("/", 1)[-1]
+    file_name = re.sub(r"[\x00-\x1f\x7f]", "", file_name).strip()[:255]
+    if not file_name:
+        raise HTTPException(400, "A file name is required.")
+    content = await file.read(MAX_CHAT_ATTACHMENT_SIZE + 1)
+    if not content:
+        raise HTTPException(400, "The attachment is empty.")
+    if len(content) > MAX_CHAT_ATTACHMENT_SIZE:
+        raise HTTPException(400, "Attachments must be 25 MB or smaller.")
+
+    object_id = str(uuid4())
+    with db_cursor(commit=True) as cur:
+        row = dict(insert_returning(
+            cur,
+            "chat_attachments",
+            """INSERT INTO chat_attachments
+               (uploaded_by, object_id, file_name, content_type, file_size)
+               VALUES (%s, %s, %s, %s, %s)""",
+            (user_id, object_id, file_name, content_type, len(content)),
+        ))
+    try:
+        save_chat_attachment_object(object_id, content_type, content)
+    except Exception:
+        with db_cursor(commit=True) as cur:
+            cur.execute("DELETE FROM chat_attachments WHERE id = %s", (row["id"],))
+        raise
+    finally:
+        await file.close()
+    return {"attachment": _attachment_out(row)}
+
+
+@router.delete("/chat/attachments/{attachment_id}", status_code=204)
+def delete_pending_chat_attachment(
+    attachment_id: int,
+    user_id: int = Depends(require_auth),
+):
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """SELECT object_id FROM chat_attachments
+               WHERE id = %s AND uploaded_by = %s AND message_id IS NULL""",
+            (attachment_id, user_id),
+        )
+        attachment = cur.fetchone()
+        if not attachment:
+            raise HTTPException(404, "Pending attachment not found.")
+        cur.execute(
+            """DELETE FROM chat_attachments
+               WHERE id = %s AND uploaded_by = %s AND message_id IS NULL""",
+            (attachment_id, user_id),
+        )
+    delete_chat_attachment_object(attachment["object_id"])
+
+
 @router.get("/chat/{room}")
 def list_messages(room: str, user_id: int = Depends(require_auth)):
     if room not in VALID_ROOMS:
@@ -163,14 +289,20 @@ def list_messages(room: str, user_id: int = Depends(require_auth)):
     with db_cursor() as cur:
         cur.execute(
             """SELECT m.*, r.content AS reply_content,
-                      r.display_name AS reply_display_name
+                      r.display_name AS reply_display_name,
+                      r_user.username AS reply_username,
+                      CASE WHEN m.room = 'anonymous' THEN NULL
+                           ELSE sender.username END AS username
                FROM chat_messages m
                LEFT JOIN chat_messages r ON r.id = m.reply_to_id
+               LEFT JOIN users sender ON sender.id = m.user_id
+               LEFT JOIN users r_user ON r_user.id = r.user_id
                WHERE m.room = %s ORDER BY m.created_at ASC LIMIT 200""",
             (room,),
         )
         rows = [dict(r) for r in cur.fetchall()]
         _add_message_metadata(cur, rows, user_id, room)
+        _add_chat_attachments(cur, rows)
     return {"messages": [_message_out(r) for r in rows]}
 
 
@@ -178,7 +310,8 @@ def list_messages(room: str, user_id: int = Depends(require_auth)):
 def send_message(room: str, body: SendMessageRequest, user_id: int = Depends(require_auth)):
     if room not in VALID_ROOMS:
         raise HTTPException(400, "Unknown chat room.")
-    if not body.content or not body.content.strip():
+    attachment_ids = _validate_attachment_ids(body.attachments)
+    if not (body.content or "").strip() and not attachment_ids:
         raise HTTPException(400, "Message content is required.")
     if not body.displayName:
         raise HTTPException(400, "Display name is required.")
@@ -191,9 +324,17 @@ def send_message(room: str, body: SendMessageRequest, user_id: int = Depends(req
                VALUES (%s, %s, %s, %s, %s)""",
             (room, user_id, body.displayName, body.content.strip(), body.replyToId),
         ))
+        _link_chat_attachments(cur, row["id"], user_id, attachment_ids)
+        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+        user_row = cur.fetchone()
+        row["username"] = (
+            None if room == "anonymous" else user_row["username"] if user_row else None
+        )
         if body.replyToId:
             cur.execute(
-                "SELECT content, display_name FROM chat_messages WHERE id = %s AND room = %s",
+                """SELECT r.content, r.display_name, u.username
+                   FROM chat_messages r LEFT JOIN users u ON u.id = r.user_id
+                   WHERE r.id = %s AND r.room = %s""",
                 (body.replyToId, room),
             )
             reply = cur.fetchone()
@@ -201,6 +342,10 @@ def send_message(room: str, body: SendMessageRequest, user_id: int = Depends(req
                 raise HTTPException(404, "Message being replied to was not found.")
             row["reply_content"] = reply["content"]
             row["reply_display_name"] = reply["display_name"]
+            row["reply_username"] = (
+                None if room == "anonymous" else reply["username"]
+            )
+        _add_chat_attachments(cur, [row])
     return {"message": _message_out(row)}
 
 
@@ -216,11 +361,14 @@ def _message_out(row: dict) -> dict:
         "room": row["room"],
         "userId": row["user_id"],
         "displayName": row["display_name"],
+        "username": row.get("username"),
         "content": row["content"],
+        "attachments": row.get("attachments", []),
         "replyToId": row.get("reply_to_id"),
         "replyTo": (
             {
                 "displayName": row["reply_display_name"],
+                "username": row.get("reply_username"),
                 "content": row["reply_content"],
             }
             if row.get("reply_to_id") and row.get("reply_content") is not None
@@ -266,14 +414,19 @@ def list_direct_messages(other_user_id: int, user_id: int = Depends(require_auth
             raise HTTPException(404, "User not found.")
         cur.execute(
             """SELECT m.*, r.content AS reply_content,
-                      r.display_name AS reply_display_name
+                      r.display_name AS reply_display_name,
+                      r_user.username AS reply_username,
+                      sender.username AS username
                FROM chat_messages m
                LEFT JOIN chat_messages r ON r.id = m.reply_to_id
+               LEFT JOIN users sender ON sender.id = m.user_id
+               LEFT JOIN users r_user ON r_user.id = r.user_id
                WHERE m.room = %s ORDER BY m.created_at ASC LIMIT 200""",
             (room,),
         )
         rows = [dict(row) for row in cur.fetchall()]
         _add_message_metadata(cur, rows, user_id, room)
+        _add_chat_attachments(cur, rows)
         messages = [_message_out(row) for row in rows]
     return {"messages": messages}
 
@@ -285,7 +438,8 @@ def send_direct_message(
     user_id: int = Depends(require_auth),
 ):
     room = _direct_room(user_id, other_user_id)
-    if not body.content.strip():
+    attachment_ids = _validate_attachment_ids(body.attachments)
+    if not body.content.strip() and not attachment_ids:
         raise HTTPException(400, "Message content is required.")
     with db_cursor(commit=True) as cur:
         cur.execute("SELECT id FROM users WHERE id = %s", (other_user_id,))
@@ -299,9 +453,15 @@ def send_direct_message(
                VALUES (%s, %s, %s, %s, %s)""",
             (room, user_id, body.displayName, body.content.strip(), body.replyToId),
         ))
+        _link_chat_attachments(cur, row["id"], user_id, attachment_ids)
+        cur.execute("SELECT username FROM users WHERE id = %s", (user_id,))
+        user_row = cur.fetchone()
+        row["username"] = user_row["username"] if user_row else None
         if body.replyToId:
             cur.execute(
-                "SELECT content, display_name FROM chat_messages WHERE id = %s AND room = %s",
+                """SELECT r.content, r.display_name, u.username
+                   FROM chat_messages r LEFT JOIN users u ON u.id = r.user_id
+                   WHERE r.id = %s AND r.room = %s""",
                 (body.replyToId, room),
             )
             reply = cur.fetchone()
@@ -309,6 +469,8 @@ def send_direct_message(
                 raise HTTPException(404, "Message being replied to was not found.")
             row["reply_content"] = reply["content"]
             row["reply_display_name"] = reply["display_name"]
+            row["reply_username"] = reply["username"]
+        _add_chat_attachments(cur, [row])
     return {"message": _message_out(row)}
 
 
@@ -325,6 +487,40 @@ def _get_message_for_user(cur, message_id: int, user_id: int) -> dict:
     elif room not in VALID_ROOMS:
         raise HTTPException(403, "You cannot access this conversation.")
     return dict(row)
+
+
+@router.get("/chat/attachments/{attachment_id}")
+def download_chat_attachment(
+    attachment_id: int,
+    user_id: int = Depends(require_auth),
+):
+    with db_cursor() as cur:
+        cur.execute(
+            """SELECT a.*, m.room
+               FROM chat_attachments a
+               LEFT JOIN chat_messages m ON m.id = a.message_id
+               WHERE a.id = %s""",
+            (attachment_id,),
+        )
+        attachment = cur.fetchone()
+        if not attachment or not attachment["message_id"]:
+            raise HTTPException(404, "Chat attachment not found.")
+        _get_message_for_user(cur, attachment["message_id"], user_id)
+        attachment = dict(attachment)
+
+    content, _ = read_chat_attachment_object(
+        attachment["object_id"], attachment["content_type"]
+    )
+    disposition_name = quote(attachment["file_name"], safe="")
+    return Response(
+        content=content,
+        media_type=attachment["content_type"],
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{disposition_name}",
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 @router.post("/chat/messages/{message_id}/star")
@@ -442,15 +638,26 @@ def update_chat_report(
 
 @router.delete("/chat/messages/{message_id}", status_code=204)
 def delete_chat_message(message_id: int, user_id: int = Depends(require_auth)):
+    object_ids = []
     with db_cursor(commit=True) as cur:
+        cur.execute(
+            """SELECT a.object_id FROM chat_attachments a
+               JOIN chat_messages m ON m.id = a.message_id
+               WHERE m.id = %s AND m.user_id = %s""",
+            (message_id, user_id),
+        )
+        object_ids = [row["object_id"] for row in cur.fetchall()]
         cur.execute(
             "DELETE FROM chat_messages WHERE id = %s AND user_id = %s",
             (message_id, user_id),
         )
         if cur.rowcount == 0:
             raise HTTPException(404, "Message not found or you do not own it.")
+        cur.execute("DELETE FROM chat_attachments WHERE message_id = %s", (message_id,))
         cur.execute("DELETE FROM chat_message_stars WHERE message_id = %s", (message_id,))
         cur.execute("DELETE FROM chat_message_pins WHERE message_id = %s", (message_id,))
+    for object_id in object_ids:
+        delete_chat_attachment_object(object_id)
 
 
 @router.get("/questions")

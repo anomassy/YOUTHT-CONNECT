@@ -355,6 +355,17 @@ def create_tables():
         created_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS chat_attachments (
+        id SERIAL PRIMARY KEY,
+        message_id INTEGER,
+        uploaded_by INTEGER NOT NULL,
+        object_id VARCHAR(255) NOT NULL UNIQUE,
+        file_name TEXT NOT NULL,
+        content_type TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW() NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS chat_message_stars (
         message_id INTEGER NOT NULL,
         user_id INTEGER NOT NULL,

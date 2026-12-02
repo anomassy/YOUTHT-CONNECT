@@ -134,7 +134,7 @@ class OracleDatabaseTests(unittest.TestCase):
         self, db_cursor, insert_returning,
     ):
         cursor = db_cursor.return_value.__enter__.return_value
-        cursor.fetchone.return_value = {"id": 3}
+        cursor.fetchone.side_effect = [{"id": 3}, {"username": "member"}]
         insert_returning.return_value = {
             "id": 12,
             "room": "dm:1:3",
@@ -155,6 +155,7 @@ class OracleDatabaseTests(unittest.TestCase):
         self.assertEqual(sent["message"]["room"], "dm:1:3")
         insert_returning.assert_called_once()
 
+        cursor.fetchone.side_effect = None
         cursor.fetchone.return_value = {"id": 3}
         cursor.fetchall.side_effect = [
             [{
@@ -168,6 +169,7 @@ class OracleDatabaseTests(unittest.TestCase):
                 "reply_display_name": None,
                 "created_at": "2026-11-26T09:00:00",
             }],
+            [],
             [],
             [],
         ]

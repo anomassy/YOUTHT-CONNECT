@@ -31,6 +31,9 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { useAuth } from "@/context/AuthContext";
+import { useUpdateMe } from "@workspace/api-client-react";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   useSettings,
   type AccentColor,
@@ -208,7 +211,7 @@ function SettingToggle({
 }
 
 export default function SettingsPage() {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const { clearMusicPreferences } = useAppContext();
   const { toast } = useToast();
   const {
@@ -229,7 +232,15 @@ export default function SettingsPage() {
     resetSettings,
   } = useSettings();
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
+  const [username, setUsername] = useState(user?.username || "");
+  const [about, setAbout] = useState(user?.bio || "");
+  const updateProfile = useUpdateMe();
   const darkModeEnabled = theme === "dark" || (theme === "system" && systemPrefersDark);
+
+  useEffect(() => {
+    setUsername(user?.username || "");
+    setAbout(user?.bio || "");
+  }, [user?.bio, user?.username]);
 
   useEffect(() => {
     const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -247,6 +258,25 @@ export default function SettingsPage() {
     if (!window.confirm("Clear your liked, saved, and queued songs on this device?")) return;
     clearMusicPreferences();
     toast({ description: "Your listening preferences have been cleared." });
+  };
+
+  const saveAccountSettings = () => {
+    updateProfile.mutate(
+      { data: { username, bio: about } },
+      {
+        onSuccess: (result) => {
+          updateUser(result.user);
+          toast({ description: "Account settings updated." });
+        },
+        onError: (error) => {
+          toast({
+            title: "Could not update account settings",
+            description: error.message || "Please try again.",
+            variant: "destructive",
+          });
+        },
+      },
+    );
   };
 
   return (
@@ -655,19 +685,50 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </SettingDisclosure>
-              <SettingDisclosure title="Profile">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-start gap-3">
-                    <UserRound className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">
-                      View and manage your account profile and password.
+              <SettingDisclosure title="Account settings">
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <label htmlFor="account-username" className="text-sm font-medium">Username</label>
+                    <Input
+                      id="account-username"
+                      value={username}
+                      onChange={(event) => setUsername(event.target.value)}
+                      autoComplete="username"
+                      minLength={3}
+                      maxLength={30}
+                      pattern="[a-zA-Z0-9_]{3,30}"
+                      aria-describedby="account-username-help"
+                    />
+                    <p id="account-username-help" className="text-xs text-muted-foreground">
+                      Use 3-30 letters, numbers, or underscores.
                     </p>
                   </div>
-                  <Button asChild type="button" variant="outline">
-                    <Link href="/profile">
-                      <UserRound aria-hidden="true" /> Manage profile
-                    </Link>
-                  </Button>
+                  <div className="space-y-2">
+                    <label htmlFor="account-about" className="text-sm font-medium">About</label>
+                    <Textarea
+                      id="account-about"
+                      value={about}
+                      onChange={(event) => setAbout(event.target.value)}
+                      maxLength={500}
+                      rows={4}
+                      placeholder="Tell people a little about yourself"
+                    />
+                    <p className="text-right text-xs text-muted-foreground">{about.length}/500</p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      onClick={saveAccountSettings}
+                      disabled={updateProfile.isPending || username.trim().length < 3 || about.length > 500}
+                    >
+                      {updateProfile.isPending ? "Saving..." : "Save account settings"}
+                    </Button>
+                    <Button asChild type="button" variant="outline">
+                      <Link href="/profile">
+                        <UserRound aria-hidden="true" /> More profile settings
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               </SettingDisclosure>
             </CardContent>
