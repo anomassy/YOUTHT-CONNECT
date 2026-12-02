@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Accessibility,
   Check,
@@ -227,6 +228,16 @@ export default function SettingsPage() {
     updateSettings,
     resetSettings,
   } = useSettings();
+  const [systemPrefersDark, setSystemPrefersDark] = useState(false);
+  const darkModeEnabled = theme === "dark" || (theme === "system" && systemPrefersDark);
+
+  useEffect(() => {
+    const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateSystemPreference = () => setSystemPrefersDark(colorScheme.matches);
+    updateSystemPreference();
+    colorScheme.addEventListener("change", updateSystemPreference);
+    return () => colorScheme.removeEventListener("change", updateSystemPreference);
+  }, []);
 
   const signOut = () => {
     if (window.confirm("Sign out of Youth Connect on this device?")) logout();
@@ -248,6 +259,17 @@ export default function SettingsPage() {
           preferences are saved separately for your account on this device.
         </p>
       </header>
+
+      <Card>
+        <CardContent className="p-3 sm:p-4">
+          <SettingToggle
+            label="Dark mode"
+            description="Quickly switch between light and dark appearance."
+            enabled={darkModeEnabled}
+            onChange={(enabled) => updateSettings({ theme: enabled ? "dark" : "light" })}
+          />
+        </CardContent>
+      </Card>
 
       <Tabs defaultValue="appearance" className="space-y-3">
         <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">

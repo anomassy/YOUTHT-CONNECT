@@ -6,11 +6,19 @@ services:
     branch: main
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    preDeployCommand: python artifacts/api-server/predeploy.py
     healthCheckPath: /api/healthz
     autoDeployTrigger: commit
     envVars:
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: youth-connect-db
+          property: connectionString
       - key: SESSION_SECRET
         generateValue: true
+
+databases:
+  - name: youth-connect-db
+    region: oregon
+    databaseName: youth_connect
+    user: youth_connect
+    plan: free

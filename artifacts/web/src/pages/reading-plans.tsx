@@ -302,7 +302,7 @@ export default function ReadingPlans() {
                                       ))}
                                     </div>
                                     {selectedDay ? (
-                                      <article className="rounded-2xl border bg-background p-5 sm:p-7">
+                                      <article className="reading-plan-verse-panel rounded-2xl border p-5 shadow-sm sm:p-7">
                                         <p className="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
                                           {dayNames[selectedDay.day - 1] ?? `Day ${selectedDay.day}`}
                                           {selectedDay.scriptureRef ? ` · ${selectedDay.scriptureRef}` : ''}
