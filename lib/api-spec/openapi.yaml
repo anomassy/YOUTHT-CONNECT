@@ -890,7 +890,9 @@ components:
           format: date-time
         isRsvped:
           type: boolean
-      required: [id, title, startsAt, endsAt, timeUnspecified, details, createdAt, isRsvped]
+        rsvpCount:
+          type: integer
+      required: [id, title, startsAt, endsAt, timeUnspecified, details, createdAt, isRsvped, rsvpCount]
 
     EventsResponse:
       type: object
@@ -996,6 +998,8 @@ components:
           type: string
         content:
           type: string
+        topic:
+          type: string
         answer:
           type: string
           nullable: true
@@ -1006,7 +1010,7 @@ components:
           type: string
           format: date-time
           nullable: true
-      required: [id, userId, ticketCode, content, createdAt]
+      required: [id, userId, ticketCode, content, topic, createdAt]
 
     QuestionsResponse:
       type: object
@@ -1022,6 +1026,10 @@ components:
       properties:
         content:
           type: string
+        topic:
+          type: string
+          enum: ["Faith & Doubt", Relationships, "School / Career", "Mental Wellbeing", "Bible Study", Other]
+          default: Other
       required: [content]
 
     QuestionResponse:

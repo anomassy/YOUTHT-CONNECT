@@ -37,6 +37,11 @@ def list_events(user_id: int = Depends(require_auth_or_admin)):
 
         cur.execute("SELECT event_id FROM event_rsvps WHERE user_id = %s", (user_id,))
         rsvp_ids = {r["event_id"] for r in cur.fetchall()}
+        cur.execute(
+            """SELECT event_id, COUNT(*) AS rsvp_count
+               FROM event_rsvps GROUP BY event_id"""
+        )
+        rsvp_counts = {r["event_id"]: int(r["rsvp_count"]) for r in cur.fetchall()}
 
     events = []
     for r in rows:
@@ -51,6 +56,7 @@ def list_events(user_id: int = Depends(require_auth_or_admin)):
             "details": r.get("details") or "",
             "createdAt": r["created_at"],
             "isRsvped": r["id"] in rsvp_ids,
+            "rsvpCount": rsvp_counts.get(r["id"], 0),
         })
     return {"events": events}
 
@@ -92,6 +98,8 @@ def create_event(body: CreateEventRequest, user_id: int = Depends(require_admin)
         "timeUnspecified": _event_boolean(row.get("time_unspecified", False)),
         "details": row.get("details") or "",
         "createdAt": row["created_at"],
+        "isRsvped": False,
+        "rsvpCount": 0,
     }}
 
 

@@ -97,21 +97,6 @@ export const GetMeResponse = zod.object({
 
 
 /**
- * @summary Request a profile photo upload URL
- */
-export const RequestProfilePhotoUploadUrlBody = zod.object({
-  "name": zod.string(),
-  "size": zod.number(),
-  "contentType": zod.string()
-})
-
-export const RequestProfilePhotoUploadUrlResponse = zod.object({
-  "uploadURL": zod.string().url(),
-  "objectPath": zod.string()
-})
-
-
-/**
  * @summary Update the current user's profile
  */
 export const UpdateMeBody = zod.object({
@@ -133,6 +118,21 @@ export const UpdateMeResponse = zod.object({
   "avatarUrl": zod.string().nullish(),
   "createdAt": zod.coerce.date()
 })
+})
+
+
+/**
+ * @summary Request a profile photo upload URL
+ */
+export const RequestProfilePhotoUploadUrlBody = zod.object({
+  "name": zod.string(),
+  "size": zod.number(),
+  "contentType": zod.string()
+})
+
+export const RequestProfilePhotoUploadUrlResponse = zod.object({
+  "uploadURL": zod.string().url(),
+  "objectPath": zod.string()
 })
 
 
@@ -393,7 +393,8 @@ export const ListEventsResponse = zod.object({
   "timeUnspecified": zod.boolean(),
   "details": zod.string(),
   "createdAt": zod.coerce.date(),
-  "isRsvped": zod.boolean()
+  "isRsvped": zod.boolean(),
+  "rsvpCount": zod.number()
 }))
 })
 
@@ -402,6 +403,8 @@ export const ListEventsResponse = zod.object({
  * @summary Create an event (admin)
  */
 export const createEventBodyDetailsMax = 4000;
+
+
 
 export const CreateEventBody = zod.object({
   "title": zod.string(),
@@ -480,6 +483,7 @@ export const ListMyQuestionsResponse = zod.object({
   "userId": zod.number(),
   "ticketCode": zod.string(),
   "content": zod.string(),
+  "topic": zod.string(),
   "answer": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "answeredAt": zod.coerce.date().nullish()
@@ -490,8 +494,11 @@ export const ListMyQuestionsResponse = zod.object({
 /**
  * @summary Submit a private question to the pastor
  */
+export const submitQuestionBodyTopicDefault = `Other`;
+
 export const SubmitQuestionBody = zod.object({
-  "content": zod.string()
+  "content": zod.string(),
+  "topic": zod.enum(['Faith & Doubt', 'Relationships', 'School / Career', 'Mental Wellbeing', 'Bible Study', 'Other']).default(submitQuestionBodyTopicDefault)
 })
 
 export const SubmitQuestionResponse = zod.object({
@@ -500,6 +507,7 @@ export const SubmitQuestionResponse = zod.object({
   "userId": zod.number(),
   "ticketCode": zod.string(),
   "content": zod.string(),
+  "topic": zod.string(),
   "answer": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "answeredAt": zod.coerce.date().nullish()
@@ -516,6 +524,7 @@ export const ListAllQuestionsResponse = zod.object({
   "userId": zod.number(),
   "ticketCode": zod.string(),
   "content": zod.string(),
+  "topic": zod.string(),
   "answer": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "answeredAt": zod.coerce.date().nullish()
@@ -540,6 +549,7 @@ export const AnswerQuestionResponse = zod.object({
   "userId": zod.number(),
   "ticketCode": zod.string(),
   "content": zod.string(),
+  "topic": zod.string(),
   "answer": zod.string().nullish(),
   "createdAt": zod.coerce.date(),
   "answeredAt": zod.coerce.date().nullish()

@@ -3,14 +3,15 @@ import { useLocation, Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { SignIn } from '@clerk/react';
 import { useLogin } from '@workspace/api-client-react';
-import { useAuth } from '../context/AuthContext';
+import { isClerkEnabled, useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { Church } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { BrandMark } from '@/components/brand-mark';
 
 const loginSchema = z.object({
   identifier: z.string().min(1, 'Email or username is required'),
@@ -18,6 +19,18 @@ const loginSchema = z.object({
 });
 
 export default function Login() {
+  if (isClerkEnabled) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background p-4">
+        <SignIn routing="hash" signUpUrl="/register" forceRedirectUrl="/" />
+      </div>
+    );
+  }
+
+  return <LocalLogin />;
+}
+
+function LocalLogin() {
   const [, setLocation] = useLocation();
   const { login } = useAuth();
   const { toast } = useToast();
@@ -73,7 +86,7 @@ export default function Login() {
             onClick={handleLogoTap}
             className="w-16 h-16 bg-primary text-primary-foreground rounded-2xl flex items-center justify-center mb-4 shadow-lg cursor-default"
           >
-            <Church className="w-8 h-8" />
+            <BrandMark className="size-12 text-primary-foreground" />
           </button>
           <h1 className="text-3xl font-serif text-primary tracking-tight">Youth Connect</h1>
           <p className="text-muted-foreground">Welcome back to fellowship.</p>

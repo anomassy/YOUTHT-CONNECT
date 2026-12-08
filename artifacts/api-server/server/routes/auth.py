@@ -1,4 +1,5 @@
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, Security
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 import bcrypt
 import hmac
@@ -6,10 +7,27 @@ import os
 import re
 
 from ..database import db_cursor, insert_returning, update_returning
-from ..auth import AUTH_PROVIDER, clerk_identity, sign_token, require_auth
+from ..auth import (
+    AUTH_PROVIDER,
+    bearer_scheme,
+    clerk_identity,
+    require_auth,
+    revoke_session,
+    sign_token,
+)
 from ..storage import request_profile_photo_upload
 
 router = APIRouter()
+
+
+@router.post("/auth/logout")
+def logout(
+    credentials: HTTPAuthorizationCredentials = Security(bearer_scheme),
+    user_id: int = Depends(require_auth),
+):
+    if credentials:
+        revoke_session(credentials.credentials)
+    return {"message": "Signed out successfully."}
 
 
 def _password_bytes(password: str) -> bytes:

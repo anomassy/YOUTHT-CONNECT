@@ -5,7 +5,9 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { SubmitQuestionRequestTopic } from './submitQuestionRequestTopic';
 
 export interface SubmitQuestionRequest {
   content: string;
+  topic?: SubmitQuestionRequestTopic;
 }

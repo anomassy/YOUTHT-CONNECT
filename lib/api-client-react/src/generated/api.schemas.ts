@@ -179,6 +179,7 @@ export interface EventItem {
   details: string;
   createdAt: string;
   isRsvped: boolean;
+  rsvpCount: number;
 }
 
 export interface EventsResponse {
@@ -239,6 +240,7 @@ export interface QuestionItem {
   userId: number;
   ticketCode: string;
   content: string;
+  topic: string;
   answer?: string | null;
   createdAt: string;
   answeredAt?: string | null;
@@ -248,8 +250,21 @@ export interface QuestionsResponse {
   questions: QuestionItem[];
 }
 
+export type SubmitQuestionRequestTopic = typeof SubmitQuestionRequestTopic[keyof typeof SubmitQuestionRequestTopic];
+
+
+export const SubmitQuestionRequestTopic = {
+  'Faith_&_Doubt': 'Faith & Doubt',
+  Relationships: 'Relationships',
+  'School_/_Career': 'School / Career',
+  Mental_Wellbeing: 'Mental Wellbeing',
+  Bible_Study: 'Bible Study',
+  Other: 'Other',
+} as const;
+
 export interface SubmitQuestionRequest {
   content: string;
+  topic?: SubmitQuestionRequestTopic;
 }
 
 export interface QuestionResponse {

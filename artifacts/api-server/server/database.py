@@ -258,6 +258,14 @@ def create_tables():
         created_at TIMESTAMP DEFAULT NOW() NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS auth_sessions (
+        session_id VARCHAR(36) PRIMARY KEY,
+        user_id INTEGER,
+        is_admin BOOLEAN DEFAULT FALSE NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW() NOT NULL,
+        revoked_at TIMESTAMP NULL
+    );
+
     CREATE TABLE IF NOT EXISTS devotionals (
         id SERIAL PRIMARY KEY,
         title TEXT NOT NULL,
@@ -402,6 +410,7 @@ def create_tables():
         user_id INTEGER NOT NULL,
         ticket_code TEXT NOT NULL,
         content TEXT NOT NULL,
+        topic VARCHAR(64) DEFAULT 'Other' NOT NULL,
         answer TEXT,
         created_at TIMESTAMP DEFAULT NOW() NOT NULL,
         answered_at TIMESTAMP NULL
@@ -454,6 +463,7 @@ def create_tables():
                 ("events", "ends_at", "TIMESTAMP"),
                 ("events", "time_unspecified", "CHAR(1) DEFAULT 'N' NOT NULL"),
                 ("events", "details", "VARCHAR2(4000)"),
+                ("questions", "topic", "VARCHAR2(64) DEFAULT 'Other' NOT NULL"),
             )
             for table, column, definition in columns:
                 cur.execute(
@@ -493,6 +503,11 @@ def create_tables():
             cur.execute("SHOW COLUMNS FROM events LIKE 'details'")
             if not cur.fetchone():
                 cur.execute("ALTER TABLE events ADD COLUMN details TEXT NULL")
+            cur.execute("SHOW COLUMNS FROM questions LIKE 'topic'")
+            if not cur.fetchone():
+                cur.execute(
+                    "ALTER TABLE questions ADD COLUMN topic VARCHAR(64) DEFAULT 'Other' NOT NULL"
+                )
         else:
             cur.execute(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS clerk_id VARCHAR(255) UNIQUE"
@@ -515,4 +530,8 @@ def create_tables():
             )
             cur.execute(
                 "ALTER TABLE events ADD COLUMN IF NOT EXISTS details TEXT"
+            )
+            cur.execute(
+                """ALTER TABLE questions ADD COLUMN IF NOT EXISTS
+                   topic VARCHAR(64) DEFAULT 'Other' NOT NULL"""
             )

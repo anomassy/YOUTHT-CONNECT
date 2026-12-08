@@ -331,6 +331,30 @@ export default function SettingsPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 p-4 pt-2 sm:p-5 sm:pt-2">
+              <div
+                aria-label="Live appearance preview"
+                className={cn(
+                  "rounded-xl border bg-background transition-colors",
+                  density === "compact" ? "space-y-2 p-3" : "space-y-4 p-5",
+                )}
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground">Live preview</p>
+                    <p className="mt-1 font-semibold">A moment to grow</p>
+                  </div>
+                  <span className="rounded-full px-3 py-1 text-xs font-semibold text-primary-foreground" style={{ backgroundColor: "hsl(var(--primary))" }}>
+                    Today
+                  </span>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  Your text size, card spacing, and accent color update here as you choose them.
+                </p>
+                <div className="rounded-lg border border-primary/30 bg-primary/5 p-3">
+                  <p className="font-serif text-primary">“Be thou an example of the believers.”</p>
+                  <p className="mt-1 text-xs text-muted-foreground">1 Timothy 4:12</p>
+                </div>
+              </div>
               <SettingDisclosure title="Display density">
                 <ChoiceGroup
                   label="Display density"

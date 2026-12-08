@@ -11,6 +11,7 @@ export interface QuestionItem {
   userId: number;
   ticketCode: string;
   content: string;
+  topic: string;
   answer?: string | null;
   createdAt: Date;
   answeredAt?: Date | null;

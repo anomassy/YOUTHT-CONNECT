@@ -2,8 +2,8 @@ import os
 import hmac
 import logging
 from functools import lru_cache
-from datetime import datetime, timezone, timedelta
 from typing import Optional
+from uuid import uuid4
 
 import jwt
 from fastapi import Depends, HTTPException, Security, status
@@ -17,7 +17,6 @@ if not JWT_SECRET and AUTH_PROVIDER == "local":
     raise RuntimeError("SESSION_SECRET must be set to sign auth tokens.")
 
 JWT_ALGORITHM = "HS256"
-JWT_EXPIRE_DAYS = 30
 CLERK_CLOCK_SKEW_LEEWAY_SECONDS = 60
 logger = logging.getLogger(__name__)
 
@@ -81,10 +80,19 @@ def clerk_identity(
 def sign_token(user_id: int | None, is_admin: bool = False) -> str:
     if not JWT_SECRET:
         raise RuntimeError("SESSION_SECRET is required for local authentication.")
+    session_id = str(uuid4())
+    from .database import db_cursor
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """INSERT INTO auth_sessions (session_id, user_id, is_admin)
+               VALUES (%s, %s, %s)""",
+            (session_id, user_id, is_admin),
+        )
     payload = {
         "userId": user_id,
         "isAdmin": is_admin,
-        "exp": datetime.now(timezone.utc) + timedelta(days=JWT_EXPIRE_DAYS),
+        "sid": session_id,
     }
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
@@ -100,10 +108,42 @@ def verify_token_payload(token: str) -> Optional[dict]:
 
 def verify_token(token: str) -> Optional[int]:
     payload = verify_token_payload(token)
-    if not payload:
+    if not payload or not _session_is_active(payload):
         return None
     user_id = payload.get("userId")
     return int(user_id) if user_id is not None else None
+
+
+def _session_is_active(payload: dict) -> bool:
+    session_id = payload.get("sid")
+    if session_id is None:
+        return True
+    if not isinstance(session_id, str):
+        return False
+    from .database import db_cursor
+
+    with db_cursor() as cur:
+        cur.execute(
+            """SELECT session_id FROM auth_sessions
+               WHERE session_id = %s AND revoked_at IS NULL LIMIT 1""",
+            (session_id,),
+        )
+        return cur.fetchone() is not None
+
+
+def revoke_session(token: str) -> None:
+    payload = verify_token_payload(token)
+    session_id = payload.get("sid") if payload else None
+    if not isinstance(session_id, str):
+        return
+    from .database import db_cursor
+
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            """UPDATE auth_sessions SET revoked_at = NOW()
+               WHERE session_id = %s AND revoked_at IS NULL""",
+            (session_id,),
+        )
 
 
 def require_auth(
@@ -130,7 +170,11 @@ def require_auth(
         return int(row["id"])
 
     payload = verify_token_payload(credentials.credentials)
-    if payload is None or (payload.get("userId") is None and not payload.get("isAdmin")):
+    if (
+        payload is None
+        or (payload.get("userId") is None and not payload.get("isAdmin"))
+        or not _session_is_active(payload)
+    ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
@@ -147,6 +191,8 @@ def require_auth_or_admin(
             detail="Missing authorization token",
         )
     payload = verify_token_payload(credentials.credentials)
+    if payload and not _session_is_active(payload):
+        payload = None
     if payload and payload.get("isAdmin") and payload.get("userId") in (None, 0):
         return 0
     return require_auth(credentials)
@@ -159,6 +205,8 @@ def require_admin(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing authorization token")
     if AUTH_PROVIDER == "clerk":
         payload = verify_token_payload(credentials.credentials)
+        if payload and not _session_is_active(payload):
+            payload = None
         if payload and payload.get("isAdmin") and payload.get("userId") in (None, 0):
             return 0
         payload = clerk_identity(credentials)
@@ -182,7 +230,7 @@ def require_admin(
         return int(row["id"])
 
     payload = verify_token_payload(credentials.credentials)
-    if payload is None:
+    if payload is None or not _session_is_active(payload):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token")
     if not payload.get("isAdmin"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator access required")

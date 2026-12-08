@@ -37,6 +37,7 @@ const CHAT_BACKGROUND_STORAGE_KEY = 'yc_chat_background';
 const MAX_BACKGROUND_IMAGE_SIZE = 8 * 1024 * 1024;
 const MAX_STORED_BACKGROUND_LENGTH = 2_000_000;
 const MAX_CHAT_ATTACHMENT_SIZE = 25 * 1024 * 1024;
+const MAX_COMPRESSED_IMAGE_SIZE = 2 * 1024 * 1024;
 const MAX_CHAT_ATTACHMENTS = 5;
 const CHAT_ATTACHMENT_TYPES = new Set([
   'application/pdf',
@@ -68,8 +69,38 @@ const CHAT_BACKGROUND_PRESETS = [
   { id: 'lavender', label: 'Lavender', background: 'linear-gradient(135deg, #ede9fe, #fae8ff)' },
   { id: 'midnight', label: 'Midnight', background: 'linear-gradient(135deg, #1e293b, #0f172a)' },
 ] as const;
+const QUESTION_TOPICS = [
+  'Faith & Doubt',
+  'Relationships',
+  'School / Career',
+  'Mental Wellbeing',
+  'Bible Study',
+  'Other',
+] as const;
 
 const DEFAULT_CHAT_BACKGROUND: ChatBackground = { type: 'preset', value: 'sand' };
+
+async function compressChatImage(file: File): Promise<File> {
+  const image = await createImageBitmap(file);
+  try {
+    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Your browser could not process this image.');
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+    if (!blob) throw new Error('Your browser could not compress this image.');
+    if (blob.size > MAX_COMPRESSED_IMAGE_SIZE) {
+      throw new Error('This photo is still too large after compression. Choose a smaller image.');
+    }
+    const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
+    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified });
+  } finally {
+    image.close();
+  }
+}
 
 function readChatBackground(): ChatBackground {
   try {
@@ -378,6 +409,7 @@ function ChatRoom({
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [isProcessingAttachments, setIsProcessingAttachments] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [attachmentUrls, setAttachmentUrls] = useState<Record<number, string>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -520,7 +552,7 @@ function ChatRoom({
     recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
-  const addFiles = (files: File[]) => {
+  const addFiles = async (files: File[]) => {
     const validFiles: File[] = [];
     files.forEach((file) => {
       const contentType = file.type.split(';', 1)[0].trim().toLowerCase();
@@ -541,14 +573,34 @@ function ChatRoom({
       }
     });
 
-    if (selectedFiles.length + validFiles.length > MAX_CHAT_ATTACHMENTS) {
+    const availableSlots = Math.max(0, MAX_CHAT_ATTACHMENTS - selectedFiles.length);
+    if (validFiles.length > availableSlots) {
       toast({
         title: 'Too many attachments',
         description: `Attach no more than ${MAX_CHAT_ATTACHMENTS} files per message.`,
         variant: 'destructive',
       });
     }
-    setSelectedFiles((current) => [...current, ...validFiles].slice(0, MAX_CHAT_ATTACHMENTS));
+    const chosenFiles = validFiles.slice(0, availableSlots);
+    if (!chosenFiles.length) return;
+    setIsProcessingAttachments(true);
+    try {
+      const preparedFiles = await Promise.all(chosenFiles.map((file) => (
+        file.type.startsWith('image/') ? compressChatImage(file) : Promise.resolve(file)
+      )));
+      setSelectedFiles((current) => [...current, ...preparedFiles].slice(0, MAX_CHAT_ATTACHMENTS));
+      if (chosenFiles.some((file) => file.type.startsWith('image/'))) {
+        toast({ description: 'Photos are resized for faster sharing and stripped of embedded location metadata.' });
+      }
+    } catch (error) {
+      toast({
+        title: 'Could not prepare attachment',
+        description: error instanceof Error ? error.message : 'Please choose another file.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsProcessingAttachments(false);
+    }
   };
 
   const uploadChatAttachment = async (file: File) => {
@@ -1265,7 +1317,7 @@ function ChatRoom({
             aria-label="Attach a document, image, or audio file"
             title="Attach a file"
             onClick={() => attachmentInputRef.current?.click()}
-            disabled={isSending || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
+            disabled={isSending || isProcessingAttachments || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
           >
             <Paperclip className="size-4" aria-hidden="true" />
           </Button>
@@ -1277,7 +1329,7 @@ function ChatRoom({
             aria-label="Take a photo"
             title="Take a photo"
             onClick={() => cameraInputRef.current?.click()}
-            disabled={isSending || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
+            disabled={isSending || isProcessingAttachments || selectedFiles.length >= MAX_CHAT_ATTACHMENTS}
           >
             <Camera className="size-4" aria-hidden="true" />
           </Button>
@@ -1289,7 +1341,7 @@ function ChatRoom({
             aria-label={isRecording ? 'Stop audio recording' : 'Record an audio message'}
             title={isRecording ? 'Stop recording' : 'Record audio'}
             onClick={isRecording ? stopVoiceRecording : () => void startVoiceRecording()}
-            disabled={isSending || (!isRecording && selectedFiles.length >= MAX_CHAT_ATTACHMENTS)}
+            disabled={isSending || isProcessingAttachments || (!isRecording && selectedFiles.length >= MAX_CHAT_ATTACHMENTS)}
           >
             {isRecording ? <Square className="size-4 fill-current" aria-hidden="true" /> : <Mic className="size-4" aria-hidden="true" />}
           </Button>
@@ -1304,7 +1356,7 @@ function ChatRoom({
             type="submit"
             size="icon"
             aria-label="Send message"
-            disabled={(!message.trim() && selectedFiles.length === 0) || isSending || isRecording}
+            disabled={(!message.trim() && selectedFiles.length === 0) || isSending || isProcessingAttachments || isRecording}
             className="size-11 flex-shrink-0 rounded-full shadow-sm"
           >
             <Send className="size-4" />
@@ -1317,6 +1369,7 @@ function ChatRoom({
 
 function AskPastor() {
   const [question, setQuestion] = useState('');
+  const [topic, setTopic] = useState<(typeof QUESTION_TOPICS)[number]>('Other');
   const queryClient = useQueryClient();
   const { data, isLoading } = useListMyQuestions();
   const submitQ = useSubmitQuestion();
@@ -1326,7 +1379,7 @@ function AskPastor() {
     if (!question.trim()) return;
 
     submitQ.mutate(
-      { data: { content: question } },
+      { data: { content: question, topic } },
       {
         onSuccess: () => {
           setQuestion('');
@@ -1345,6 +1398,18 @@ function AskPastor() {
             Have a question about faith, the Bible, or life? Ask here. Only the pastoral team will see who asked.
           </p>
           <form onSubmit={handleSubmit} className="space-y-3">
+          <label className="block space-y-1.5 text-sm font-medium">
+            Topic
+            <select
+              value={topic}
+              onChange={(event) => setTopic(event.target.value as (typeof QUESTION_TOPICS)[number])}
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            >
+              {QUESTION_TOPICS.map((option) => (
+                <option key={option} value={option}>{option}</option>
+              ))}
+            </select>
+          </label>
             <Textarea 
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
@@ -1374,8 +1439,12 @@ function AskPastor() {
               <div className="p-4 bg-muted/30">
                 <div className="flex justify-between items-start mb-2">
                   <span className="text-xs font-mono text-muted-foreground bg-background px-2 py-1 rounded">Ticket: {q.ticketCode}</span>
-                  <span className="text-xs text-muted-foreground">{formatDate(q.createdAt)}</span>
+                  <div className="flex flex-wrap justify-end gap-1.5">
+                    <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-medium text-primary">{q.topic}</span>
+                    <span className="rounded-full bg-muted px-2 py-1 text-[11px] font-medium">{q.answer ? 'Answered' : 'Pending'}</span>
+                  </div>
                 </div>
+                <p className="mb-2 text-xs text-muted-foreground">{formatDate(q.createdAt)}</p>
                 <p className="font-medium text-sm">{q.content}</p>
               </div>
               {q.answer ? (

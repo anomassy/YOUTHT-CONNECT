@@ -10,11 +10,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className={cn(
       'app-shell-background min-h-[100dvh] bg-background flex flex-col',
-      navigationLayout === 'compact' && 'md:pl-20',
-      navigationLayout === 'expanded' && 'md:pl-64',
+      navigationLayout === 'compact' && 'lg:pl-20',
+      navigationLayout === 'expanded' && 'lg:pl-64',
     )}>
       <Navigation />
-      <main className={cn('flex-1 pb-20 md:pb-8', currentTrack && 'pb-36 md:pb-24')}>
+      <main className={cn('flex-1 pb-20 lg:pb-8', currentTrack && 'pb-36 lg:pb-24')}>
         {children}
       </main>
       <MiniMusicPlayer />

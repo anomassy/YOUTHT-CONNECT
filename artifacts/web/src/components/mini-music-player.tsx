@@ -25,8 +25,12 @@ export function MiniMusicPlayer() {
     <aside
       aria-label="Music player"
       className={cn(
-        'fixed inset-x-0 bottom-16 z-30 border-t bg-card/95 shadow-lg backdrop-blur md:bottom-0',
-        navigationLayout === 'compact' ? 'md:left-20' : 'md:left-64',
+        'fixed inset-x-0 bottom-16 z-30 border-t bg-card/95 shadow-lg backdrop-blur lg:bottom-0',
+        navigationLayout === 'compact'
+          ? 'lg:left-20'
+          : navigationLayout === 'expanded'
+            ? 'lg:left-64'
+            : '',
       )}
     >
       <div className="mx-auto flex h-14 max-w-[1600px] items-center gap-2 px-2 sm:h-16 sm:gap-3 sm:px-5">

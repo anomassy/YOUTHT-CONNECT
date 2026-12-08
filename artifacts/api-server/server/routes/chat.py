@@ -19,6 +19,14 @@ from ..storage import (
 router = APIRouter()
 
 VALID_ROOMS = {"friends", "anonymous"}
+QUESTION_TOPICS = {
+    "Faith & Doubt",
+    "Relationships",
+    "School / Career",
+    "Mental Wellbeing",
+    "Bible Study",
+    "Other",
+}
 MAX_CHAT_ATTACHMENTS = 5
 
 
@@ -83,6 +91,7 @@ def _link_chat_attachments(cur, message_id: int, user_id: int, attachment_ids: l
 
 class SubmitQuestionRequest(BaseModel):
     content: str
+    topic: str = "Other"
 
 
 class AnswerQuestionRequest(BaseModel):
@@ -694,14 +703,16 @@ def list_all_questions(user_id: int = Depends(require_admin)):
 def submit_question(body: SubmitQuestionRequest, user_id: int = Depends(require_auth)):
     if not body.content or not body.content.strip():
         raise HTTPException(400, "Question content is required.")
+    if body.topic not in QUESTION_TOPICS:
+        raise HTTPException(400, "Choose a valid question topic.")
     ticket_code = f"YC-{random.randint(1000, 9999)}"
     with db_cursor(commit=True) as cur:
         row = dict(insert_returning(
             cur,
             "questions",
-            """INSERT INTO questions (user_id, ticket_code, content)
-               VALUES (%s, %s, %s)""",
-            (user_id, ticket_code, body.content.strip()),
+            """INSERT INTO questions (user_id, ticket_code, content, topic)
+               VALUES (%s, %s, %s, %s)""",
+            (user_id, ticket_code, body.content.strip(), body.topic),
         ))
     return {"question": _camel_q(row)}
 
@@ -730,6 +741,7 @@ def _camel_q(r: dict) -> dict:
         "userId": r["user_id"],
         "ticketCode": r["ticket_code"],
         "content": r["content"],
+        "topic": r.get("topic") or "Other",
         "answer": r["answer"],
         "createdAt": r["created_at"],
         "answeredAt": r["answered_at"],

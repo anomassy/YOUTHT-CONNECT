@@ -48,6 +48,7 @@ export * from './registerRequest';
 export * from './rsvpToggleResult';
 export * from './sendChatMessageRequest';
 export * from './submitQuestionRequest';
+export * from './submitQuestionRequestTopic';
 export * from './updateProfileRequest';
 export * from './uploadUrlRequest';
 export * from './uploadUrlResponse';

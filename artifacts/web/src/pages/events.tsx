@@ -12,6 +12,49 @@ import { cn } from '@/lib/utils';
 
 type EventFilter = 'upcoming' | 'past' | 'all';
 
+function escapeCalendarText(value: string) {
+  return value.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/,/g, '\\,').replace(/;/g, '\\;');
+}
+
+function calendarTimestamp(value: string) {
+  return new Date(value).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+function downloadCalendarInvite(event: {
+  id: number;
+  title: string;
+  description?: string | null;
+  location?: string | null;
+  startsAt: string;
+  endsAt?: string | null;
+}) {
+  const endTime = event.endsAt
+    ? event.endsAt
+    : new Date(new Date(event.startsAt).getTime() + 60 * 60 * 1000).toISOString();
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Youth Connect//Events//EN',
+    'BEGIN:VEVENT',
+    `UID:youth-connect-${event.id}@youthconnect`,
+    `DTSTAMP:${calendarTimestamp(new Date().toISOString())}`,
+    `DTSTART:${calendarTimestamp(event.startsAt)}`,
+    `DTEND:${calendarTimestamp(endTime)}`,
+    `SUMMARY:${escapeCalendarText(event.title)}`,
+    `DESCRIPTION:${escapeCalendarText(event.description || '')}`,
+    `LOCATION:${escapeCalendarText(event.location || '')}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+  const file = new Blob([`${lines.join('\r\n')}\r\n`], { type: 'text/calendar;charset=utf-8' });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `youth-connect-event-${event.id}.ics`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export default function Events() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -135,20 +178,52 @@ export default function Events() {
                       <span>{event.location}</span>
                     </div>
                   )}
+                  {event.rsvpCount > 0 && (
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                      <Users className="size-4 shrink-0 text-primary/70" aria-hidden="true" />
+                      <span>{event.rsvpCount} going</span>
+                    </div>
+                  )}
                   {event.description && <p className="line-clamp-3 text-sm leading-6">{event.description}</p>}
-                  {event.details && <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.details}</p>}
+                  {event.details && (
+                    <div className="rounded-xl bg-muted/40 p-3">
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{isPast ? 'Event recap' : 'Event details'}</p>
+                      <p className="whitespace-pre-wrap text-sm leading-6 text-muted-foreground">{event.details}</p>
+                    </div>
+                  )}
+                  {isPast && !event.details && (
+                    <p className="rounded-xl bg-muted/40 p-3 text-sm text-muted-foreground">No event recap has been added yet.</p>
+                  )}
                 </CardContent>
                 <CardFooter className="border-t bg-muted/10 pt-4">
-                  <Button
-                    type="button"
-                    className="w-full gap-2"
-                    variant={event.isRsvped ? 'secondary' : 'default'}
-                    disabled={isPast || toggleRsvp.isPending}
-                    onClick={() => handleRsvp(event.id)}
-                  >
-                    {isPast ? <CalendarDays className="size-4" aria-hidden="true" /> : <Users className="size-4" aria-hidden="true" />}
-                    {isPast ? 'Event ended' : event.isRsvped ? 'Cancel RSVP' : 'RSVP'}
-                  </Button>
+                  <div className="flex w-full flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      className="min-w-32 flex-1 gap-2"
+                      variant={event.isRsvped ? 'secondary' : 'default'}
+                      disabled={isPast || toggleRsvp.isPending}
+                      onClick={() => handleRsvp(event.id)}
+                    >
+                      {isPast ? <CalendarDays className="size-4" aria-hidden="true" /> : <Users className="size-4" aria-hidden="true" />}
+                      {isPast ? 'Event ended' : event.isRsvped ? 'Cancel RSVP' : 'RSVP'}
+                    </Button>
+                    {!isPast && (
+                      <Button type="button" variant="outline" onClick={() => downloadCalendarInvite(event)}>
+                        <CalendarDays className="size-4" aria-hidden="true" /> Add to calendar
+                      </Button>
+                    )}
+                    {event.location && (
+                      <Button asChild type="button" variant="outline">
+                        <a
+                          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(event.location)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <MapPin className="size-4" aria-hidden="true" /> Directions
+                        </a>
+                      </Button>
+                    )}
+                  </div>
                 </CardFooter>
               </Card>
             );

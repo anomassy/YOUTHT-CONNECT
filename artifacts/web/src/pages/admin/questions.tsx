@@ -43,7 +43,10 @@ export default function AdminQuestions() {
           <Card key={q.id} className="border-border shadow-sm">
             <CardContent className="p-4 space-y-4">
               <div className="flex justify-between items-start">
-                <span className="text-xs font-mono bg-muted px-2 py-1 rounded">Ticket: {q.ticketCode}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-mono bg-muted px-2 py-1 rounded">Ticket: {q.ticketCode}</span>
+                  <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-medium text-primary">{q.topic}</span>
+                </span>
                 <span className="text-xs text-muted-foreground">{formatDate(q.createdAt)}</span>
               </div>
               <p className="font-medium text-lg">"{q.content}"</p>

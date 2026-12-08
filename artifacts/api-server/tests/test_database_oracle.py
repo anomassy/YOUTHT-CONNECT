@@ -324,6 +324,11 @@ class OracleDatabaseTests(unittest.TestCase):
 
         statements = "\n".join(call.args[0] for call in cursor.execute.call_args_list)
         self.assertIn("CREATE TABLE IF NOT EXISTS stored_objects", statements)
+        self.assertIn("CREATE TABLE IF NOT EXISTS auth_sessions", statements)
+        self.assertIn(
+            "ALTER TABLE questions ADD COLUMN IF NOT EXISTS",
+            statements,
+        )
         self.assertIn("file_data BYTEA NOT NULL", statements)
         self.assertIn("CREATE TABLE IF NOT EXISTS chat_message_stars", statements)
         self.assertIn("CREATE TABLE IF NOT EXISTS chat_message_pins", statements)

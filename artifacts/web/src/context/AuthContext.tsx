@@ -40,6 +40,18 @@ function wait(milliseconds: number) {
   return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 }
 
+function revokeLocalSession(token: string | null) {
+  if (!token) return;
+  void fetch('/api/auth/logout', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  }).then((response) => {
+    if (!response.ok) throw new Error(`Session revocation failed (HTTP ${response.status}).`);
+  }).catch((error: unknown) => {
+    console.error('Could not revoke the Youth Connect session on the server.', error);
+  });
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -154,6 +166,7 @@ function LegacyAuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    revokeLocalSession(localStorage.getItem('yc_token'));
     setToken(null);
     setUser(null);
     localStorage.removeItem('yc_token');
@@ -317,6 +330,7 @@ function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    if (isAdminSession) revokeLocalSession(localStorage.getItem('yc_token'));
     localStorage.removeItem('yc_token');
     localStorage.removeItem('yc_admin_session');
     setToken(null);

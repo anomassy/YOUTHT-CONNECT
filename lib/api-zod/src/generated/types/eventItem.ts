@@ -17,4 +17,5 @@ export interface EventItem {
   details: string;
   createdAt: Date;
   isRsvped: boolean;
+  rsvpCount: number;
 }

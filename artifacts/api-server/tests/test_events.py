@@ -9,10 +9,34 @@ with patch.dict(os.environ, {"DATABASE_URL": "oracle://", "AUTH_PROVIDER": "cler
     from fastapi import HTTPException
     from fastapi.security import HTTPAuthorizationCredentials
     from server.auth import require_auth_or_admin
-    from server.routes.events import CreateEventRequest, create_event
+    from server.routes.events import CreateEventRequest, create_event, list_events
 
 
 class EventRouteTests(unittest.TestCase):
+    @patch("server.routes.events.db_cursor")
+    def test_list_events_includes_rsvp_headcount(self, db_cursor):
+        cursor = db_cursor.return_value.__enter__.return_value
+        cursor.fetchall.side_effect = [
+            [{
+                "id": 8,
+                "title": "Community retreat",
+                "description": "",
+                "location": "Youth centre",
+                "starts_at": "2026-12-02T09:00:00",
+                "ends_at": None,
+                "time_unspecified": False,
+                "details": "",
+                "created_at": "2026-12-01T10:00:00",
+            }],
+            [{"event_id": 8}],
+            [{"event_id": 8, "rsvp_count": 3}],
+        ]
+
+        result = list_events(user_id=42)
+
+        self.assertTrue(result["events"][0]["isRsvped"])
+        self.assertEqual(result["events"][0]["rsvpCount"], 3)
+
     @patch("server.routes.events.insert_returning")
     @patch("server.routes.events.db_cursor")
     def test_create_event_persists_optional_time_end_date_and_details(

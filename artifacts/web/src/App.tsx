@@ -24,6 +24,8 @@ import Events from './pages/events';
 import Profile from './pages/profile';
 import More from './pages/more';
 import Settings from './pages/settings';
+import Grow from './pages/grow';
+import Journal from './pages/journal';
 
 import AdminIndex from './pages/admin/index';
 import AdminDevotions from './pages/admin/devotions';
@@ -50,6 +52,8 @@ function AuthenticatedApp() {
           <Route path="/profile" component={Profile} />
           <Route path="/settings" component={Settings} />
           <Route path="/more" component={More} />
+          <Route path="/grow" component={Grow} />
+          <Route path="/journal" component={Journal} />
 
           <Route component={NotFound} />
         </Switch>

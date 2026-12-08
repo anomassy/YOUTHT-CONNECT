@@ -2,8 +2,9 @@ import { useLocation, Link } from 'wouter';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import { SignUp } from '@clerk/react';
 import { useRegister } from '@workspace/api-client-react';
-import { useAuth } from '../context/AuthContext';
+import { isClerkEnabled, useAuth } from '../context/AuthContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -20,6 +21,18 @@ const registerSchema = z.object({
 });
 
 export default function Register() {
+  if (isClerkEnabled) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center bg-background p-4">
+        <SignUp routing="hash" signInUrl="/login" forceRedirectUrl="/" />
+      </div>
+    );
+  }
+
+  return <LocalRegister />;
+}
+
+function LocalRegister() {
   const [, setLocation] = useLocation();
   const { login } = useAuth();
   const { toast } = useToast();
