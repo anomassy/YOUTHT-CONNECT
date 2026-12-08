@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Accessibility,
+  Bell,
   Check,
   LayoutDashboard,
   Moon,
@@ -51,6 +52,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Slider } from "@/components/ui/slider";
 import { useAppContext } from "@/context/AppContext";
 import { useToast } from "@/hooks/use-toast";
+import {
+  DEFAULT_NOTIFICATION_PREFERENCES,
+  readNotificationPreferences,
+  saveNotificationPreferences,
+  type NotificationPreferences,
+} from "@/lib/notifications";
 
 function ChoiceGroup<T extends string | number>({
   label,
@@ -234,6 +241,9 @@ export default function SettingsPage() {
   const [systemPrefersDark, setSystemPrefersDark] = useState(false);
   const [username, setUsername] = useState(user?.username || "");
   const [about, setAbout] = useState(user?.bio || "");
+  const [notificationPreferences, setNotificationPreferences] = useState(() => (
+    user ? readNotificationPreferences(user.id) : DEFAULT_NOTIFICATION_PREFERENCES
+  ));
   const updateProfile = useUpdateMe();
   const darkModeEnabled = theme === "dark" || (theme === "system" && systemPrefersDark);
 
@@ -241,6 +251,12 @@ export default function SettingsPage() {
     setUsername(user?.username || "");
     setAbout(user?.bio || "");
   }, [user?.bio, user?.username]);
+
+  useEffect(() => {
+    setNotificationPreferences(user
+      ? readNotificationPreferences(user.id)
+      : DEFAULT_NOTIFICATION_PREFERENCES);
+  }, [user?.id]);
 
   useEffect(() => {
     const colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
@@ -258,6 +274,49 @@ export default function SettingsPage() {
     if (!window.confirm("Clear your liked, saved, and queued songs on this device?")) return;
     clearMusicPreferences();
     toast({ description: "Your listening preferences have been cleared." });
+  };
+
+  const updateNotificationPreferences = (updates: Partial<NotificationPreferences>) => {
+    if (!user) return;
+    const next = { ...notificationPreferences, ...updates };
+    try {
+      saveNotificationPreferences(user.id, next);
+      setNotificationPreferences(next);
+    } catch (error) {
+      console.error("Could not save notification preferences.", error);
+      toast({
+        title: "Could not save notification settings",
+        description: "Check that this device has available storage and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const enableNotifications = async () => {
+    if (!("Notification" in window)) {
+      toast({
+        title: "Notifications are not supported",
+        description: "Try a current version of Safari, Chrome, or Firefox.",
+        variant: "destructive",
+      });
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      toast(permission === "granted"
+        ? { description: "Browser notifications are enabled on this device." }
+        : {
+            title: "Notifications are blocked",
+            description: "Allow notifications for Youth Connect in your browser settings.",
+            variant: "destructive",
+          });
+    } catch (error) {
+      toast({
+        title: "Could not request notification permission",
+        description: error instanceof Error ? error.message : "Check your browser settings.",
+        variant: "destructive",
+      });
+    }
   };
 
   const saveAccountSettings = () => {
@@ -302,7 +361,7 @@ export default function SettingsPage() {
       </Card>
 
       <Tabs defaultValue="appearance" className="space-y-3">
-        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5">
+        <TabsList className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-3 lg:grid-cols-6">
           <TabsTrigger value="appearance" className="gap-2 py-2">
             <Sun className="size-4" /> Appearance
           </TabsTrigger>
@@ -314,6 +373,9 @@ export default function SettingsPage() {
           </TabsTrigger>
           <TabsTrigger value="system" className="gap-2 py-2">
             <Music2 className="size-4" /> Playback
+          </TabsTrigger>
+          <TabsTrigger value="notifications" className="gap-2 py-2">
+            <Bell className="size-4" /> Notifications
           </TabsTrigger>
           <TabsTrigger value="privacy" className="gap-2 py-2">
             <ShieldCheck className="size-4" /> Privacy
@@ -661,6 +723,63 @@ export default function SettingsPage() {
                   onChange={(value) => updateSettings({ playbackSpeed: value })}
                 />
               </SettingDisclosure>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="notifications">
+          <Card>
+            <CardHeader className="p-4 pb-2 sm:p-5 sm:pb-2">
+              <CardTitle className="flex items-center gap-2">
+                <Bell className="size-5 text-primary" /> Notifications
+              </CardTitle>
+              <CardDescription>
+                Choose which reminders this device can show.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 p-4 pt-2 sm:p-5 sm:pt-2">
+              <div className="rounded-xl border p-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="min-w-0 text-sm text-muted-foreground">
+                    Permission: {typeof Notification === "undefined"
+                      ? "not supported by this browser"
+                      : Notification.permission}
+                  </p>
+                  {typeof Notification !== "undefined" && Notification.permission !== "granted" && (
+                    <Button type="button" variant="outline" onClick={() => void enableNotifications()}>
+                      Allow notifications
+                    </Button>
+                  )}
+                </div>
+              </div>
+              <SettingToggle
+                label="New messages"
+                description="Notify this device about new messages while Youth Connect is open."
+                enabled={notificationPreferences.messages}
+                onChange={(enabled) => updateNotificationPreferences({ messages: enabled })}
+              />
+              <SettingToggle
+                label="Daily devotion reminder"
+                description="Show a gentle reminder at your chosen time while this app is open."
+                enabled={notificationPreferences.devotionReminder}
+                onChange={(enabled) => updateNotificationPreferences({ devotionReminder: enabled })}
+              />
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <label htmlFor="devotion-reminder-time" className="text-sm font-medium">
+                  Reminder time
+                </label>
+                <Input
+                  id="devotion-reminder-time"
+                  type="time"
+                  value={notificationPreferences.devotionTime}
+                  disabled={!notificationPreferences.devotionReminder}
+                  onChange={(event) => updateNotificationPreferences({ devotionTime: event.target.value })}
+                  className="w-full sm:w-40"
+                />
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                Notification choices are saved on this device. Your browser must allow notifications, and the app needs to be open to check for new messages and scheduled reminders.
+              </p>
             </CardContent>
           </Card>
         </TabsContent>

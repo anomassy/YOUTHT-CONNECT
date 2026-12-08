@@ -27,6 +27,42 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try {
+    payload = event.data?.json() ?? {};
+  } catch {
+    payload = { body: event.data?.text() ?? '' };
+  }
+  const title = typeof payload.title === 'string' ? payload.title : 'Youth Connect';
+  const body = typeof payload.body === 'string' ? payload.body : 'You have a new update.';
+  const target = typeof payload.url === 'string' ? payload.url : './';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      icon: new URL('./icons/icon-192.png', self.registration.scope).href,
+      badge: new URL('./icons/icon-192.png', self.registration.scope).href,
+      data: { url: target },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url ?? './', self.registration.scope);
+  if (target.origin !== self.location.origin) return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+      const existing = clients.find((client) => new URL(client.url).origin === target.origin);
+      if (existing) {
+        void existing.navigate(target.href);
+        return existing.focus();
+      }
+      return self.clients.openWindow(target.href);
+    }),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const requestUrl = new URL(request.url);
@@ -34,7 +70,7 @@ self.addEventListener('fetch', (event) => {
   if (
     request.method !== 'GET'
     || requestUrl.origin !== self.location.origin
-    ||     requestUrl.pathname.startsWith('/api')
+    || requestUrl.pathname.startsWith('/api')
     || request.headers.has('authorization')
   ) {
     return;

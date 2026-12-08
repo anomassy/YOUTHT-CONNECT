@@ -3,7 +3,7 @@ import re
 from urllib.parse import quote
 from uuid import uuid4
 
-from fastapi import APIRouter, HTTPException, Depends, File, UploadFile
+from fastapi import APIRouter, HTTPException, Depends, File, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
@@ -96,6 +96,10 @@ class SubmitQuestionRequest(BaseModel):
 
 class AnswerQuestionRequest(BaseModel):
     answer: str
+
+
+class QuestionFollowUpRequest(BaseModel):
+    content: str
 
 
 class PinMessageRequest(BaseModel):
@@ -226,6 +230,50 @@ def list_chat_conversations(user_id: int = Depends(require_auth)):
         reverse=True,
     )
     return {"users": conversations}
+
+
+@router.get("/chat/notifications")
+def list_message_notifications(
+    after_id: int = Query(default=0, ge=0),
+    user_id: int = Depends(require_auth),
+):
+    with db_cursor() as cur:
+        cur.execute("SELECT COALESCE(MAX(id), 0) AS latest_id FROM chat_messages")
+        latest_id = int(cur.fetchone()["latest_id"])
+        cur.execute(
+            """SELECT id, room, display_name, content
+               FROM chat_messages
+               WHERE id > %s AND id <= %s AND user_id != %s
+                 AND (
+                   room IN (%s, %s)
+                   OR room LIKE %s
+                   OR room LIKE %s
+                 )
+               ORDER BY id ASC LIMIT 50""",
+            (
+                after_id,
+                latest_id,
+                user_id,
+                "friends",
+                "anonymous",
+                f"dm:{user_id}:%",
+                f"dm:%:{user_id}",
+            ),
+        )
+        rows = [dict(row) for row in cur.fetchall()]
+    return {
+        "latestMessageId": latest_id,
+        "nextMessageId": rows[-1]["id"] if len(rows) == 50 else latest_id,
+        "messages": [
+            {
+                "id": row["id"],
+                "room": row["room"],
+                "displayName": row["display_name"],
+                "content": row["content"],
+            }
+            for row in rows
+        ],
+    }
 
 
 @router.post("/chat/attachments", status_code=201)
@@ -688,6 +736,7 @@ def list_my_questions(user_id: int = Depends(require_auth)):
             (user_id,),
         )
         rows = [dict(r) for r in cur.fetchall()]
+        _add_question_followups(cur, rows)
     return {"questions": [_camel_q(r) for r in rows]}
 
 
@@ -696,6 +745,7 @@ def list_all_questions(user_id: int = Depends(require_admin)):
     with db_cursor() as cur:
         cur.execute("SELECT * FROM questions ORDER BY created_at DESC")
         rows = [dict(r) for r in cur.fetchall()]
+        _add_question_followups(cur, rows)
     return {"questions": [_camel_q(r) for r in rows]}
 
 
@@ -735,6 +785,67 @@ def answer_question(question_id: int, body: AnswerQuestionRequest, user_id: int 
     return {"question": _camel_q(dict(row))}
 
 
+@router.post("/questions/{question_id}/followups", status_code=201)
+def add_question_followup(
+    question_id: int,
+    body: QuestionFollowUpRequest,
+    user_id: int = Depends(require_auth),
+):
+    content = body.content.strip()
+    if not content:
+        raise HTTPException(400, "Follow-up content is required.")
+    if len(content) > 4000:
+        raise HTTPException(400, "Follow-up content must be 4,000 characters or fewer.")
+    with db_cursor(commit=True) as cur:
+        cur.execute(
+            "SELECT user_id FROM questions WHERE id = %s",
+            (question_id,),
+        )
+        question = cur.fetchone()
+        if not question:
+            raise HTTPException(404, "Question not found.")
+        if question["user_id"] != user_id:
+            raise HTTPException(403, "You can only add follow-ups to your own question.")
+        row = dict(insert_returning(
+            cur,
+            "question_followups",
+            """INSERT INTO question_followups (question_id, user_id, content)
+               VALUES (%s, %s, %s)""",
+            (question_id, user_id, content),
+        ))
+    return {"followup": _camel_followup(row)}
+
+
+def _add_question_followups(cur, rows: list[dict]) -> None:
+    question_ids = [row["id"] for row in rows]
+    if not question_ids:
+        return
+    placeholders = ", ".join(["%s"] * len(question_ids))
+    cur.execute(
+        f"""SELECT id, question_id, user_id, content, created_at
+            FROM question_followups
+            WHERE question_id IN ({placeholders})
+            ORDER BY created_at ASC""",
+        tuple(question_ids),
+    )
+    followups_by_question: dict[int, list[dict]] = {}
+    for followup in cur.fetchall():
+        followups_by_question.setdefault(followup["question_id"], []).append(
+            _camel_followup(dict(followup))
+        )
+    for row in rows:
+        row["followups"] = followups_by_question.get(row["id"], [])
+
+
+def _camel_followup(row: dict) -> dict:
+    return {
+        "id": row["id"],
+        "userId": row["user_id"],
+        "content": row["content"],
+        "createdAt": row["created_at"],
+    }
+
+
 def _camel_q(r: dict) -> dict:
     return {
         "id": r["id"],
@@ -745,4 +856,5 @@ def _camel_q(r: dict) -> dict:
         "answer": r["answer"],
         "createdAt": r["created_at"],
         "answeredAt": r["answered_at"],
+        "followups": r.get("followups", []),
     }

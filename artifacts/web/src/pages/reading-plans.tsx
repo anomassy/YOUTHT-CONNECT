@@ -9,6 +9,7 @@ import {
 } from '@workspace/api-client-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/hooks/use-toast';
+import { createJournalEntry, saveJournalEntry } from '@/lib/journal';
 import {
   BookOpen,
   CalendarDays,
@@ -20,6 +21,8 @@ import {
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { Button } from '@/components/ui/button';
 
 type QuarterlyDay = {
   id: number;
@@ -56,7 +59,7 @@ type QuarterlyChoice = {
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Sabbath'];
 
 export default function ReadingPlans() {
-  const { token, getToken } = useAuth();
+  const { user, token, getToken } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [selectedEditionId, setSelectedEditionId] = useState('');
@@ -66,6 +69,7 @@ export default function ReadingPlans() {
   const [quarterlyError, setQuarterlyError] = useState('');
   const [openWeek, setOpenWeek] = useState<number | null>(null);
   const [selectedDay, setSelectedDay] = useState<QuarterlyDay | null>(null);
+  const [studyNote, setStudyNote] = useState('');
   const {
     data: devotionalData,
     isLoading: devotionalLoading,
@@ -122,6 +126,62 @@ export default function ReadingPlans() {
   );
   const plans = plansData?.plans ?? [];
   const dailyDevotional = devotionalData?.devotionals?.[0];
+
+  const saveStudyNote = () => {
+    if (!user || !selectedDay || !studyNote.trim()) return;
+    try {
+      saveJournalEntry(
+        user.id,
+        createJournalEntry(
+          'reflection',
+          `Sabbath School: ${selectedDay.title}`,
+          studyNote,
+          selectedDay.scriptureRef,
+        ),
+      );
+      setStudyNote('');
+      toast({ description: 'Study reflection saved to your private journal on this device.' });
+    } catch (error) {
+      toast({
+        title: 'Could not save your reflection',
+        description: error instanceof Error ? error.message : 'Check available device storage and try again.',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const saveSelectedHighlight = () => {
+    const article = document.getElementById('quarterly-lesson-content');
+    const selection = window.getSelection();
+    const quote = selection?.toString().trim() ?? '';
+    if (!user || !selectedDay || !article || !quote || !selection?.anchorNode || !article.contains(selection.anchorNode)) {
+      toast({
+        title: 'Select lesson text first',
+        description: 'Highlight a passage in the lesson, then save it to your journal.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    try {
+      saveJournalEntry(
+        user.id,
+        createJournalEntry(
+          'takeaway',
+          `Highlighted: ${selectedDay.title}`,
+          quote,
+          selectedDay.scriptureRef,
+        ),
+      );
+      window.getSelection()?.removeAllRanges();
+      toast({ description: 'Highlighted passage saved to your private journal.' });
+    } catch (error) {
+      toast({
+        title: 'Could not save this highlight',
+        description: error instanceof Error ? error.message : 'Check available device storage and try again.',
+        variant: 'destructive',
+      });
+    }
+  };
 
   const markDayComplete = (dayId: number) => {
     completeDay.mutate(
@@ -305,25 +365,53 @@ export default function ReadingPlans() {
                                       ))}
                                     </div>
                                     {selectedDay ? (
-                                      <article className="reading-plan-verse-panel rounded-2xl border p-5 text-white shadow-sm sm:p-7">
-                                        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">
-                                          {dayNames[selectedDay.day - 1] ?? `Day ${selectedDay.day}`}
-                                        </p>
-                                        <h3 className="mt-2 font-serif text-2xl text-white">{selectedDay.title}</h3>
-                                        <div className="mt-5 whitespace-pre-wrap font-serif text-lg leading-8 text-white sm:text-xl">
-                                          {selectedDay.content}
-                                        </div>
-                                        {selectedDay.scriptureRef && (
-                                          <>
-                                            <div className="reading-plan-verse-divider" aria-hidden="true">
-                                              <span>✦ ✦ ✦</span>
-                                            </div>
-                                            <p className="text-center text-sm font-semibold uppercase tracking-wide text-white/95">
-                                              {selectedDay.scriptureRef}
+                                      <>
+                                        <article
+                                          id="quarterly-lesson-content"
+                                          className="reading-plan-verse-panel rounded-2xl border p-5 text-white shadow-sm sm:p-7"
+                                        >
+                                          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-white/80">
+                                            {dayNames[selectedDay.day - 1] ?? `Day ${selectedDay.day}`}
+                                          </p>
+                                          <h3 className="mt-2 font-serif text-2xl text-white">{selectedDay.title}</h3>
+                                          <div className="mt-5 whitespace-pre-wrap break-words font-serif text-lg leading-8 text-white sm:text-xl">
+                                            {selectedDay.content}
+                                          </div>
+                                          {selectedDay.scriptureRef && (
+                                            <>
+                                              <div className="reading-plan-verse-divider" aria-hidden="true">
+                                                <span>✦ ✦ ✦</span>
+                                              </div>
+                                              <p className="text-center text-sm font-semibold uppercase tracking-wide text-white/95">
+                                                {selectedDay.scriptureRef}
+                                              </p>
+                                            </>
+                                          )}
+                                        </article>
+                                        <section aria-label="Personal study notes" className="space-y-3 rounded-2xl border bg-background p-4 sm:p-5">
+                                          <div>
+                                            <h4 className="font-semibold">Personal study notes</h4>
+                                            <p className="mt-1 text-sm text-muted-foreground">
+                                              Select lesson text to save a highlight, or add a reflection. These notes stay in your private journal on this device.
                                             </p>
-                                          </>
-                                        )}
-                                      </article>
+                                          </div>
+                                          <Textarea
+                                            value={studyNote}
+                                            onChange={(event) => setStudyNote(event.target.value)}
+                                            placeholder="What stood out to you? Add your answer to the discussion prompt..."
+                                            rows={4}
+                                            className="resize-y"
+                                          />
+                                          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                                            <Button type="button" variant="outline" onClick={saveSelectedHighlight}>
+                                              Save selected text
+                                            </Button>
+                                            <Button type="button" disabled={!studyNote.trim()} onClick={saveStudyNote}>
+                                              Save reflection
+                                            </Button>
+                                          </div>
+                                        </section>
+                                      </>
                                     ) : (
                                       <p className="rounded-xl bg-background p-4 text-sm text-muted-foreground">
                                         Select a day to read its lesson.

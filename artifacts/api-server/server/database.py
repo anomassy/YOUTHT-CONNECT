@@ -416,6 +416,14 @@ def create_tables():
         answered_at TIMESTAMP NULL
     );
 
+    CREATE TABLE IF NOT EXISTS question_followups (
+        id SERIAL PRIMARY KEY,
+        question_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        content TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW() NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS music_tracks (
         id SERIAL PRIMARY KEY,
         title TEXT NOT NULL,

@@ -16,6 +16,7 @@ import { ArrowLeft, Camera, CheckSquare, Copy, FileText, Flag, Forward, Heart, I
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/hooks/use-toast';
+import { compressImageForUpload } from '@/lib/image-processing';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -37,7 +38,6 @@ const CHAT_BACKGROUND_STORAGE_KEY = 'yc_chat_background';
 const MAX_BACKGROUND_IMAGE_SIZE = 8 * 1024 * 1024;
 const MAX_STORED_BACKGROUND_LENGTH = 2_000_000;
 const MAX_CHAT_ATTACHMENT_SIZE = 25 * 1024 * 1024;
-const MAX_COMPRESSED_IMAGE_SIZE = 2 * 1024 * 1024;
 const MAX_CHAT_ATTACHMENTS = 5;
 const CHAT_ATTACHMENT_TYPES = new Set([
   'application/pdf',
@@ -52,6 +52,8 @@ const CHAT_ATTACHMENT_TYPES = new Set([
   'image/jpeg',
   'image/png',
   'image/webp',
+  'image/heic',
+  'image/heif',
   'audio/aac',
   'audio/mp4',
   'audio/mpeg',
@@ -80,27 +82,12 @@ const QUESTION_TOPICS = [
 
 const DEFAULT_CHAT_BACKGROUND: ChatBackground = { type: 'preset', value: 'sand' };
 
-async function compressChatImage(file: File): Promise<File> {
-  const image = await createImageBitmap(file);
-  try {
-    const scale = Math.min(1, 1600 / Math.max(image.width, image.height));
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('Your browser could not process this image.');
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
-    if (!blob) throw new Error('Your browser could not compress this image.');
-    if (blob.size > MAX_COMPRESSED_IMAGE_SIZE) {
-      throw new Error('This photo is still too large after compression. Choose a smaller image.');
-    }
-    const baseName = file.name.replace(/\.[^.]+$/, '') || 'photo';
-    return new File([blob], `${baseName}.jpg`, { type: 'image/jpeg', lastModified: file.lastModified });
-  } finally {
-    image.close();
-  }
-}
+type QuestionFollowUp = {
+  id: number;
+  userId: number;
+  content: string;
+  createdAt: string;
+};
 
 function readChatBackground(): ChatBackground {
   try {
@@ -586,7 +573,7 @@ function ChatRoom({
     setIsProcessingAttachments(true);
     try {
       const preparedFiles = await Promise.all(chosenFiles.map((file) => (
-        file.type.startsWith('image/') ? compressChatImage(file) : Promise.resolve(file)
+        file.type.startsWith('image/') ? compressImageForUpload(file) : Promise.resolve(file)
       )));
       setSelectedFiles((current) => [...current, ...preparedFiles].slice(0, MAX_CHAT_ATTACHMENTS));
       if (chosenFiles.some((file) => file.type.startsWith('image/'))) {
@@ -1370,7 +1357,11 @@ function ChatRoom({
 function AskPastor() {
   const [question, setQuestion] = useState('');
   const [topic, setTopic] = useState<(typeof QUESTION_TOPICS)[number]>('Other');
+  const [followUpDraft, setFollowUpDraft] = useState<Record<number, string>>({});
+  const [sendingFollowUp, setSendingFollowUp] = useState<number | null>(null);
   const queryClient = useQueryClient();
+  const { getToken } = useAuth();
+  const { toast } = useToast();
   const { data, isLoading } = useListMyQuestions();
   const submitQ = useSubmitQuestion();
 
@@ -1387,6 +1378,40 @@ function AskPastor() {
         }
       }
     );
+  };
+
+  const submitFollowUp = async (event: React.FormEvent, questionId: number) => {
+    event.preventDefault();
+    const content = followUpDraft[questionId]?.trim();
+    if (!content || sendingFollowUp !== null) return;
+    setSendingFollowUp(questionId);
+    try {
+      const sessionToken = await getToken();
+      if (!sessionToken) throw new Error('Your session has expired. Sign in again.');
+      const response = await fetch(`/api/questions/${questionId}/followups`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${sessionToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ content }),
+      });
+      const result = await response.json().catch(() => ({
+        detail: 'Could not save your follow-up.',
+      }));
+      if (!response.ok) throw new Error(result.detail || 'Could not save your follow-up.');
+      setFollowUpDraft((drafts) => ({ ...drafts, [questionId]: '' }));
+      await queryClient.invalidateQueries({ queryKey: getListMyQuestionsQueryKey() });
+      toast({ description: 'Follow-up sent to the pastoral team.' });
+    } catch (error) {
+      toast({
+        title: 'Could not send follow-up',
+        description: error instanceof Error ? error.message : 'Please try again.',
+        variant: 'destructive',
+      });
+    } finally {
+      setSendingFollowUp(null);
+    }
   };
 
   return (
@@ -1457,6 +1482,42 @@ function AskPastor() {
                   Awaiting response...
                 </div>
               )}
+              {(() => {
+                const followups = (q as typeof q & { followups?: QuestionFollowUp[] }).followups ?? [];
+                return (
+                  <div className="space-y-3 border-t p-4">
+                    <h4 className="text-sm font-semibold">Follow-up thread</h4>
+                    {followups.map((followup) => (
+                      <div key={followup.id} className="rounded-lg bg-muted/40 p-3">
+                        <p className="whitespace-pre-wrap break-words text-sm">{followup.content}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{formatDate(followup.createdAt)}</p>
+                      </div>
+                    ))}
+                    <form onSubmit={(event) => void submitFollowUp(event, q.id)} className="space-y-2">
+                      <Textarea
+                        value={followUpDraft[q.id] ?? ''}
+                        onChange={(event) => setFollowUpDraft((drafts) => ({
+                          ...drafts,
+                          [q.id]: event.target.value,
+                        }))}
+                        rows={2}
+                        maxLength={4000}
+                        placeholder="Add context or ask a follow-up..."
+                        aria-label={`Follow up on question ${q.ticketCode}`}
+                      />
+                      <div className="flex justify-end">
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={!followUpDraft[q.id]?.trim() || sendingFollowUp !== null}
+                        >
+                          {sendingFollowUp === q.id ? 'Sending…' : 'Send follow-up'}
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              })()}
             </Card>
           ))
         )}

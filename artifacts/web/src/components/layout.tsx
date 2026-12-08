@@ -3,8 +3,10 @@ import { useSettings } from '@/context/SettingsContext';
 import { useAppContext } from '@/context/AppContext';
 import { MiniMusicPlayer } from './mini-music-player';
 import { cn } from '@/lib/utils';
+import { useNotifications } from '@/hooks/use-notifications';
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  useNotifications();
   const { navigationLayout } = useSettings();
   const { currentTrack } = useAppContext();
   return (

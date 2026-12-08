@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
+import { compressImageForUpload } from '@/lib/image-processing';
 import { UserCircle2, LogOut, Camera, X, KeyRound } from 'lucide-react';
 
 const profileSchema = z.object({
@@ -205,22 +206,23 @@ export default function Profile() {
 
   const uploadPhoto = async (file: File) => {
     setPhotoError('');
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      setPhotoError('Choose a JPG, PNG, or WebP image.');
-      return;
-    }
-    if (file.size > 10 * 1024 * 1024) {
-      setPhotoError('Profile photos must be 10 MB or smaller.');
+    if (file.size > 25 * 1024 * 1024) {
+      setPhotoError('Profile photos must be 25 MB or smaller before compression.');
       return;
     }
     try {
+      const preparedFile = await compressImageForUpload(file);
       const upload = await photoUploadMutation.mutateAsync({
-        data: { name: file.name, size: file.size, contentType: file.type },
+        data: {
+          name: preparedFile.name,
+          size: preparedFile.size,
+          contentType: preparedFile.type,
+        },
       });
       const response = await fetch(upload.uploadURL, {
         method: 'PUT',
-        headers: { 'Content-Type': file.type },
-        body: file,
+        headers: { 'Content-Type': preparedFile.type },
+        body: preparedFile,
       });
       if (!response.ok) throw new Error('Photo upload failed.');
       const result = await updateMutation.mutateAsync({ data: { avatarPath: upload.objectPath } });
@@ -260,7 +262,8 @@ export default function Profile() {
           <input
             ref={photoInputRef}
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept="image/*"
+            capture="environment"
             className="hidden"
             onChange={(event) => {
               const file = event.target.files?.[0];
@@ -271,7 +274,7 @@ export default function Profile() {
             type="button"
             size="icon"
             variant="secondary"
-            aria-label="Add profile photo"
+            aria-label="Take or choose a profile photo"
             className="absolute -right-2 -bottom-2 rounded-full shadow"
             onClick={() => photoInputRef.current?.click()}
             disabled={photoUploadMutation.isPending || updateMutation.isPending}

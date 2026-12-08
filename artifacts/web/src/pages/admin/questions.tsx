@@ -7,6 +7,27 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { formatDate } from '@/lib/format';
 
+type QuestionFollowUp = {
+  id: number;
+  content: string;
+  createdAt: string;
+};
+
+function FollowUpList({ items }: { items: QuestionFollowUp[] }) {
+  if (!items.length) return null;
+  return (
+    <section className="space-y-2 rounded-xl border bg-muted/20 p-3" aria-label="Member follow-ups">
+      <h3 className="text-sm font-semibold">Member follow-ups</h3>
+      {items.map((item) => (
+        <div key={item.id} className="rounded-lg bg-background p-3">
+          <p className="whitespace-pre-wrap break-words text-sm">{item.content}</p>
+          <p className="mt-1 text-xs text-muted-foreground">{formatDate(item.createdAt)}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export default function AdminQuestions() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -50,6 +71,7 @@ export default function AdminQuestions() {
                 <span className="text-xs text-muted-foreground">{formatDate(q.createdAt)}</span>
               </div>
               <p className="font-medium text-lg">"{q.content}"</p>
+              <FollowUpList items={(q as typeof q & { followups?: QuestionFollowUp[] }).followups ?? []} />
               <div className="space-y-2">
                 <Textarea 
                   placeholder="Draft your pastoral response..."
@@ -80,6 +102,7 @@ export default function AdminQuestions() {
                 <span className="font-bold block mb-1">Answer:</span>
                 {q.answer}
               </div>
+              <FollowUpList items={(q as typeof q & { followups?: QuestionFollowUp[] }).followups ?? []} />
             </CardContent>
           </Card>
         ))}
