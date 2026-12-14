@@ -4,7 +4,7 @@ import {
   useAuth as useClerkAuth,
   useUser,
 } from '@clerk/react';
-import { getGetMeQueryKey, useGetMe } from '@workspace/api-client-react';
+import { ApiError, getGetMeQueryKey, useGetMe } from '@workspace/api-client-react';
 import type { User } from '@workspace/api-client-react';
 import { setAuthTokenGetter } from '@workspace/api-client-react';
 
@@ -132,7 +132,7 @@ function LegacyAuthProvider({ children }: { children: React.ReactNode }) {
     setAuthTokenGetter(getToken);
   }, [getToken]);
 
-  const { data, isLoading } = useGetMe({
+  const { data, error, isFetching, isLoading } = useGetMe({
     query: {
       queryKey: getGetMeQueryKey(),
       enabled: !!token && !isAdminSession,
@@ -143,11 +143,18 @@ function LegacyAuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (data?.user) {
       setUser(data.user);
-    } else if (data === undefined && !isLoading && token && !isAdminSession) {
+    } else if (
+      !isLoading &&
+      !isFetching &&
+      token &&
+      !isAdminSession &&
+      error instanceof ApiError &&
+      (error.status === 401 || error.status === 404)
+    ) {
       setToken(null);
       localStorage.removeItem('yc_token');
     }
-  }, [data, isLoading, token, isAdminSession]);
+  }, [data, error, isFetching, isLoading, token, isAdminSession]);
 
   const login = (newToken: string, newUser: User) => {
     setToken(newToken);
@@ -183,7 +190,7 @@ function LegacyAuthProvider({ children }: { children: React.ReactNode }) {
         adminLogin,
         logout,
         getToken,
-        isAuthenticated: !!token && (!!user || isAdminSession),
+        isAuthenticated: !!token,
         isAdminAuthenticated: isAdminSession,
         isLoading,
         error: null,
@@ -348,7 +355,7 @@ function ClerkAuthProvider({ children }: { children: React.ReactNode }) {
         adminLogin,
         logout,
         getToken,
-        isAuthenticated: isAdminSession || Boolean(clerkAuth.isSignedIn && user),
+        isAuthenticated: isAdminSession || Boolean(clerkAuth.isSignedIn),
         isAdminAuthenticated: isAdminSession,
         isLoading: !isAdminSession && (!clerkAuth.isLoaded || !isUserLoaded || isLoading),
         error: profileError,
