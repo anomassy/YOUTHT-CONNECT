@@ -89,6 +89,13 @@ type QuestionFollowUp = {
   createdAt: string;
 };
 
+function formatMessageDateTime(value: string): string {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
 function readChatBackground(): ChatBackground {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(CHAT_BACKGROUND_STORAGE_KEY) || 'null');
@@ -1123,10 +1130,8 @@ function ChatRoom({
                     );
                   })}
                 </div>
-                <time dateTime={msg.createdAt} className="mt-1 px-2 text-[10px] text-muted-foreground">
-                  {Number.isNaN(new Date(msg.createdAt).getTime())
-                    ? ''
-                    : new Date(msg.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                <time dateTime={msg.createdAt} title={formatMessageDateTime(msg.createdAt)} className="mt-1 px-2 text-[10px] text-muted-foreground">
+                  {formatMessageDateTime(msg.createdAt)}
                 </time>
                 {(msg.isPinned || msg.isStarred) && (
                   <div className="mt-1 flex gap-2 px-1 text-muted-foreground" aria-label="Message saved or pinned">

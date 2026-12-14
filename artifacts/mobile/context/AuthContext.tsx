@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { setAuthTokenGetter } from '@workspace/api-client-react';
+import { customFetch, setAuthTokenGetter } from '@workspace/api-client-react';
 import type { User } from '@workspace/api-client-react';
 import {
   useGetMe,
@@ -60,10 +60,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [loginMutation, applyAuth]);
 
   const logout = useCallback(async () => {
+    if (token) {
+      try {
+        await customFetch<void>('/api/auth/logout', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (error) {
+        console.error('Could not revoke the Youth Connect session on the server.', error);
+      }
+    }
     await AsyncStorage.removeItem(TOKEN_KEY);
     setToken(null);
     queryClient.clear();
-  }, [queryClient]);
+  }, [queryClient, token]);
 
   const updateProfile = useCallback(async (data: { firstName?: string; lastName?: string; bio?: string }) => {
     await updateMeMutation.mutateAsync({ data });

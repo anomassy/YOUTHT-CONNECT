@@ -41,6 +41,13 @@ function formatTime(isoString: string): string {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 }
 
+function formatMessageDateTime(isoString: string): string {
+  const date = new Date(isoString);
+  return Number.isNaN(date.getTime())
+    ? ''
+    : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' });
+}
+
 export default function CommunityScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
@@ -160,7 +167,7 @@ function ChatBubble({ message, isMe, colors }: { message: ChatMessageItem; isMe:
         <View style={[styles.bubble, { backgroundColor: isMe ? colors.primary : colors.card }]}>
           <Text style={[styles.bubbleText, { color: isMe ? '#fff' : colors.foreground }]}>{message.content}</Text>
         </View>
-        <Text style={[styles.bubbleTime, { color: colors.mutedForeground }]}>{formatTime(message.createdAt)}</Text>
+        <Text style={[styles.bubbleTime, { color: colors.mutedForeground }]}>{formatMessageDateTime(message.createdAt)}</Text>
       </View>
     </View>
   );
